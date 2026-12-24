@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=J716F Idle Inhibit
+Comment=Keep GNOME from auto-DPMS; the power key owns screen blanks
+Exec=/usr/bin/python3 /usr/local/bin/j716f-gdm-idle-inhibit.py
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

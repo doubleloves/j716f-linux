@@ -1,0 +1,15 @@
+[Unit]
+Description=J716F WiFi watchdog (auto recovery)
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/j716f-wifi-watchdog
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

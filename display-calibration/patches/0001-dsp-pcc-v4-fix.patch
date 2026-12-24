@@ -1,0 +1,78 @@
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_dspp.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_dspp.c
+@@ -99,7 +99,9 @@
+ static void dpu_setup_dspp_pcc_v4(struct dpu_hw_dspp *ctx,
+ 		struct dpu_hw_pcc_cfg *cfg)
+ {
+-	u32 base;
++	const struct dpu_hw_pcc_coeff *c[3];
++	u32 base, o;
++	int i;
+ 
+ 	if (!ctx)
+ 		return;
+@@ -113,22 +115,38 @@
+ 		return;
+ 	}
+ 
+-	/* Only a per-channel gain (white point) is wanted; offsets and cross
+-	 * terms stay zero.
++	/*
++	 * The v4 PCC has three planes, selected by the +0/4/8 byte lane.
++	 * Each plane has the full 11-term polynomial.  The old code wrote
++	 * three coefficients into plane 0 only (and used the quadratic
++	 * rr/gg/bb slots), so a diagonal white-point gain never reached the
++	 * hardware.  Map the 3x3 dpu_hw_pcc_cfg onto the linear terms of the
++	 * three vendor-v4 planes and clear all cross/second-order terms.
+ 	 */
+-	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_C_OFF, 0);
+-	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_R_OFF, 0);
+-	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_G_OFF, 0);
+-	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_B_OFF, 0);
+-	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_RG_OFF, 0);
+-	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_RB_OFF, 0);
+-	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_GB_OFF, 0);
+-	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_RGB_OFF, 0);
+-	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_RR_OFF, cfg->r.r);
+-	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_GG_OFF, cfg->g.g);
+-	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_BB_OFF, cfg->b.b);
++	c[0] = &cfg->r;
++	c[1] = &cfg->g;
++	c[2] = &cfg->b;
++
++	for (i = 0; i < 3; i++) {
++		o = base + i * sizeof(u32);
++
++		DPU_REG_WRITE(&ctx->hw, o + PCC_V4_C_OFF, 0);
++		DPU_REG_WRITE(&ctx->hw, o + PCC_V4_R_OFF, c[i]->r);
++		DPU_REG_WRITE(&ctx->hw, o + PCC_V4_G_OFF, c[i]->g);
++		DPU_REG_WRITE(&ctx->hw, o + PCC_V4_B_OFF, c[i]->b);
++		DPU_REG_WRITE(&ctx->hw, o + PCC_V4_RG_OFF, 0);
++		DPU_REG_WRITE(&ctx->hw, o + PCC_V4_RB_OFF, 0);
++		DPU_REG_WRITE(&ctx->hw, o + PCC_V4_GB_OFF, 0);
++		DPU_REG_WRITE(&ctx->hw, o + PCC_V4_RGB_OFF, 0);
++		DPU_REG_WRITE(&ctx->hw, o + PCC_V4_RR_OFF, 0);
++		DPU_REG_WRITE(&ctx->hw, o + PCC_V4_GG_OFF, 0);
++		DPU_REG_WRITE(&ctx->hw, o + PCC_V4_BB_OFF, 0);
++	}
+ 
+ 	DPU_REG_WRITE(&ctx->hw, base, PCC_EN);
++
++	pr_info("J716F_PCC_V4: wrote dspp%d base=0x%x rg 0x%x/%x/%x\n",
++		ctx->idx, base, cfg->r.r, cfg->g.g, cfg->b.b);
+ }
+ 
+ static void dpu_setup_dspp_gc(struct dpu_hw_dspp *ctx,
+@@ -183,10 +201,9 @@
+ 	if (c->cap->sblk->pcc.version == PCC_V4_VERSION) {
+ 		pr_info("J716F_PCC_V4: using v4 PCC register map for dspp%d\n", c->idx);
+ 		c->ops.setup_pcc = dpu_setup_dspp_pcc_v4;
+-	}
+-
+-	if (test_bit(DPU_DSPP_PCC, &features))
++	} else if (test_bit(DPU_DSPP_PCC, &features)) {
+ 		c->ops.setup_pcc = dpu_setup_dspp_pcc;
++	}
+ }
+ 
+ /**

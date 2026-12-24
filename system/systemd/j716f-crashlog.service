@@ -1,0 +1,12 @@
+[Unit]
+Description=J716F crash evidence archiver
+After=systemd-pstore.service local-fs.target
+ConditionPathExists=/var/lib/systemd/pstore
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/j716f-crashlog.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: J716F Ubuntu work <root@j716f.local>
+Date: Wed, 23 Dec 2026 17:00:00 +0800
+Subject: [PATCH] input: goodix: J716F wake-only resume for #106
+
+Restore the upstream SCREEN_OFF suspend sequence, but on resume only run the wake sequence and request_irq, skipping the config-version compare/reset/send_cfg path that fails on J716F.
+---
+ drivers/input/touchscreen/goodix.c | 24 +++++-------------------
+ 1 file changed, 5 insertions(+), 19 deletions(-)
+
+diff --git a/drivers/input/touchscreen/goodix.c b/drivers/input/touchscreen/goodix.c
+index d6a2c69..06fc032 100644
+--- a/drivers/input/touchscreen/goodix.c
++++ b/drivers/input/touchscreen/goodix.c
+@@ -1784,7 +1784,6 @@ static int goodix_resume(struct device *dev)
+ {
+ 	struct i2c_client *client = to_i2c_client(dev);
+ 	struct goodix_ts_data *ts = i2c_get_clientdata(client);
+-	u8 config_ver;
+ 	int error;
+ 
+ 	if (ts->irq_pin_access_method == IRQ_PIN_ACCESS_NONE) {
+@@ -1793,8 +1792,11 @@ static int goodix_resume(struct device *dev)
+ 	}
+ 
+ 	/*
+-	 * Exit sleep mode by outputting HIGH level to INT pin
+-	 * for 2ms~5ms.
++	 * J716F: wake the GT738x after its SCREEN_OFF suspend, but skip the
++	 * upstream config-version compare / reset / re-send path.  The 240-byte
++	 * GT1x config buffer does not pass this board's config checksum, and
++	 * the failed resume left the touchscreen without an IRQ.  The config
++	 * programmed at probe remains valid; just wake the controller.
+ 	 */
+ 	error = goodix_irq_direction_output(ts, 1);
+ 	if (error)
+@@ -1806,22 +1808,6 @@ static int goodix_resume(struct device *dev)
+ 	if (error)
+ 		return error;
+ 
+-	error = goodix_i2c_read(ts->client, ts->chip->config_addr,
+-				&config_ver, 1);
+-	if (!error && config_ver != ts->config[0])
+-		dev_info(dev, "Config version mismatch %d != %d, resetting controller\n",
+-			 config_ver, ts->config[0]);
+-
+-	if (error != 0 || config_ver != ts->config[0]) {
+-		error = goodix_reset(ts);
+-		if (error)
+-			return error;
+-
+-		error = goodix_send_cfg(ts, ts->config, ts->chip->config_len);
+-		if (error)
+-			return error;
+-	}
+-
+ 	error = goodix_request_irq(ts);
+ 	if (error)
+ 		return error;

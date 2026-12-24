@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: J716F Ubuntu work <root@j716f.local>
+Date: Wed, 23 Dec 2026 17:07:40 +0800
+Subject: [PATCH] arm64: dts: qcom: j716f: document the 4MB vendor removed_mem
+ tail
+
+The previously reserved 4MB gap 0x85e00000-0x861fffff is the missing tail of the vendor removed_region@80b00000: vendor reg size is 0x5700000 (ends 0x86200000), while the common sm8250 removed_mem reserves only 0x5300000 (ends 0x85e00000). Comment-only change; no binary impact.
+---
+ arch/arm64/boot/dts/qcom/sm8250-lenovo-j716f.dts | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-j716f.dts b/arch/arm64/boot/dts/qcom/sm8250-lenovo-j716f.dts
+index 8af476ee2..133da8255 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-lenovo-j716f.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-lenovo-j716f.dts
+@@ -113,9 +113,14 @@ key-vol-up {
+ 	};
+ 
+ 	reserved-memory {
+-		/* 4MB System-RAM hole between upstream removed_mem and camera_mem.
+-		 * The first THP anon fault gets pfn 0x85e00, and folio_zero_user()
+-		 * on it hard-locks the faulting CPU. Keep it out of the page allocator.
++		/* 4MB tail of vendor removed_region@80b00000 (label removed_mem).
++		 * Vendor DT: reg = <0x0 0x80b00000 0x0 0x5700000>, ending at
++		 * 0x86200000, immediately before pil_camera_region@86200000.
++		 * Upstream sm8250.dtsi removed_mem only reserves 0x5300000
++		 * (ends at 0x85e00000), so this 4MB was handed to the page
++		 * allocator. The first THP anon fault got pfn 0x85e00 and
++		 * folio_zero_user() hard-locked the faulting CPU. Reserve the
++		 * missing vendor tail separately so it is never allocated.
+ 		 */
+ 		j716f_gap_reserved: memory@85e00000 {
+ 			reg = <0x0 0x85e00000 0x0 0x400000>;

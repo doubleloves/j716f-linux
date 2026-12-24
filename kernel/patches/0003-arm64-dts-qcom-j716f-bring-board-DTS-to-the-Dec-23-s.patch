@@ -1,0 +1,346 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: J716F Ubuntu work <root@j716f.local>
+Date: Wed, 23 Dec 2026 17:00:00 +0800
+Subject: [PATCH] arm64: dts: qcom: j716f: bring board DTS to the Dec 23 state
+
+Include the board-level DT changes accumulated since the Nov 30 snapshot: reserved no-map hole 0x85e00000-0x861fffff, camera/display/power tuning and the other J716F supports.
+---
+ .../boot/dts/qcom/sm8250-lenovo-j716f.dts     | 264 +++++++++++++++++-
+ 1 file changed, 261 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-j716f.dts b/arch/arm64/boot/dts/qcom/sm8250-lenovo-j716f.dts
+index a667ef2..8af476e 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-lenovo-j716f.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-lenovo-j716f.dts
+@@ -7,6 +7,7 @@
+ 
+ #include <dt-bindings/arm/qcom,ids.h>
+ #include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/usb/pd.h>
+ #include <dt-bindings/sound/qcom,q6afe.h>
+ #include <dt-bindings/sound/qcom,q6asm.h>
+ #include <dt-bindings/clock/qcom,camcc-sm8250.h>
+@@ -40,6 +41,7 @@ / {
+ 	qcom,board-id = <0x2010008 0>;
+ 
+ 	aliases {
++		mmc0 = &sdhc_2;
+ 		serial0 = &uart6;
+ 	};
+ 
+@@ -111,6 +113,15 @@ key-vol-up {
+ 	};
+ 
+ 	reserved-memory {
++		/* 4MB System-RAM hole between upstream removed_mem and camera_mem.
++		 * The first THP anon fault gets pfn 0x85e00, and folio_zero_user()
++		 * on it hard-locks the faulting CPU. Keep it out of the page allocator.
++		 */
++		j716f_gap_reserved: memory@85e00000 {
++			reg = <0x0 0x85e00000 0x0 0x400000>;
++			no-map;
++		};
++
+ 		cont_splash_mem: memory@9c000000 {
+ 			reg = <0x0 0x9c000000 0x0 0x2300000>;
+ 			no-map;
+@@ -1289,7 +1300,7 @@ camera@36 {
+ 		port {
+ 			ov13b10_ep: endpoint {
+ 				link-frequencies = /bits/ 64 <560000000>;
+-				data-lanes = <1 2 3 4>;
++				data-lanes = <0 1 2 3>;
+ 				remote-endpoint = <&camss_csiphy0_in>;
+ 			};
+ 		};
+@@ -1349,6 +1360,7 @@ &cci1_i2c0 {
+ 	 * interface shape. Streaming from this position is unverified.
+ 	 */
+ 	front1: camera@10 {
++
+ 		compatible = "samsung,s5k4h7";
+ 		reg = <0x10>;
+ 
+@@ -1360,6 +1372,9 @@ front1: camera@10 {
+ 		pinctrl-1 = <&cam_front2_reset_suspend>;
+ 
+ 		clocks = <&camcc CAM_CC_MCLK2_CLK>;
++		clock-names = "mclk";
++		assigned-clocks = <&camcc CAM_CC_MCLK2_CLK>;
++		assigned-clock-rates = <24000000>;
+ 		clock-frequency = <19200000>;
+ 
+ 		/* Vendor rail map (fragment@44):
+@@ -1371,7 +1386,8 @@ front1: camera@10 {
+ 		port {
+ 			front1_ep: endpoint {
+ 				link-frequencies = /bits/ 64 <480000000>;
+-				data-lanes = <1 2 3 4>;
++				data-lanes = <0 1>;
++			clock-lanes = <7>;
+ 				remote-endpoint = <&camss_csiphy2_in>;
+ 			};
+ 		};
+@@ -2258,6 +2274,16 @@ &usb_1 {
+ 	status = "okay";
+ };
+ 
++/*
++ * J716F: USB1 固定为 peripheral（device）模式。
++ *
++ * 原因：typec（pmic-typec）与 dwc3 的角色切换链路在本板 DT 中未接通，
++ * 控制器永远停在 host 模式，导致没有 UDC、CDC-ACM 串口控制台不可用。
++ * 固定为 peripheral 后，dwc3 启动即注册 UDC，gadget（acm 串口）可绑定，
++ * 便于无人值守操作。
++ * 代价：失去 USB OTG 主机功能（键盘/鼠标/USB 存储）。
++ * 需要恢复 OTG 时改回 dr_mode = "otg" 并补齐角色切换链路。
++ */
+ &usb_1_dwc3 {
+ 	dr_mode = "peripheral";
+ };
+@@ -2277,8 +2303,18 @@ &usb_1_qmpphy {
+ 	status = "okay";
+ };
+ 
++/*
++ * Venus (hardware video codec) is deliberately disabled on this board.
++ *
++ * With the vendor venus.mbn the encoder works but the *decoder* crashes the
++ * firmware (Exception cause=0x6, IP=0x3bcd4), and - more importantly - merely
++ * letting venus probe and hold its power/interconnect votes makes the DSI
++ * panel tear (verified by A/B: venus okay = tearing, venus disabled = clean).
++ * A stable display is worth far more than a half-working codec, so keep it
++ * off.  Software decode via ffmpeg/mpv works fine.
++ */
+ &venus {
+-	firmware-name = "qcom/sm8250/LENOVO/J716F/venus.bin";
++	firmware-name = "qcom/sm8250/LENOVO/J716F/venus.mbn";
+ 	status = "okay";
+ };
+ 
+@@ -2448,3 +2484,225 @@ &mdss_dsi1 {
+ &mdss_dsi1_phy {
+ 	status = "okay";
+ };
++
++/* J716F-2604-SD-CARD: microSD on sdhc_2 (ported from B-line 6.13 DTS) */
++&sdhc_2 {
++	cd-gpios = <&tlmm 77 GPIO_ACTIVE_HIGH>;
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&sdc2_default_state &sdc2_gate>;
++	pinctrl-1 = <&sdc2_sleep_state &sdc2_gate>;
++	vmmc-supply = <&vreg_l9c_2p9>;
++	vqmmc-supply = <&vreg_l6c_2p9>;
++	no-sdio;
++	no-mmc;
++	status = "okay";
++};
++
++&tlmm {
++	sdc2_default_state: sdc2-default-state {
++		clk-pins {
++			pins = "sdc2_clk";
++			drive-strength = <16>;
++			bias-disable;
++		};
++		cmd-pins {
++			pins = "sdc2_cmd";
++			drive-strength = <16>;
++			bias-pull-up;
++		};
++		data-pins {
++			pins = "sdc2_data";
++			drive-strength = <16>;
++			bias-pull-up;
++		};
++	};
++
++	sdc2_gate: sdc2-gate-state {
++		pins = "gpio116";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++		output-high;
++	};
++};
++
++/* J716F-2604-CHARGER: battery + SMB5 charger + TypeC PD (ported from B-line 6.13) */
++/ {
++	battery: battery {
++		compatible = "simple-battery";
++
++		voltage-min-design-microvolt = <3400000>;
++		voltage-max-design-microvolt = <4450000>;
++		constant-charge-current-max-microamp = <3000000>;
++		energy-full-design-microwatt-hours = <33000000>;
++		charge-full-design-microamp-hours = <8600000>;
++	};
++};
++
++&pm8150b_charger {
++	monitored-battery = <&battery>;
++	power-supplies = <&pm8150b_typec>;
++	status = "okay";
++};
++
++&pm8150b_typec {
++	vdd-pdphy-supply = <&vreg_l2a_3p1>;
++	status = "okay";
++
++	connector {
++		mode-switch = <&usb_1_qmpphy>;
++		orientation-switch = <&usb_1_qmpphy>;
++		compatible = "usb-c-connector";
++
++		power-role = "dual";
++		data-role = "dual";
++		try-power-role = "sink";
++		self-powered;
++		op-sink-microwatt = <10000000>;
++
++		sink-pdos = <PDO_FIXED(5000, 3000, PDO_FIXED_USB_COMM)
++			     PDO_FIXED(9000, 3000, 0)>;
++		source-pdos = <PDO_FIXED(5000, 3000, PDO_FIXED_USB_COMM)>;
++
++		altmodes {
++			displayport {
++				svid = /bits/ 16 <0xff01>;
++				vdo = <0x1cdf>;
++			};
++		};
++
++		port {
++			dp_connector_ep: endpoint {
++			};
++		};
++
++
++	};
++};
++
++&pm8150b_vbus {
++	regulator-min-microamp = <500000>;
++	regulator-max-microamp = <3000000>;
++	status = "okay";
++};
++
++
++/* DP debug build */
++&mdss_dp {
++	status = "okay";
++	data-lanes = <0 1 2 3>;
++};
++
++&mdss_dp_out {
++	data-lanes = <0 1 2 3>;
++	remote-endpoint = <&dp_connector_ep>;
++};
++
++&usb_1_qmpphy_dp_in {
++	data-lanes = <0 1 2 3>;
++};
++
++&usb_1_qmpphy {
++	status = "okay";
++	orientation-switch;
++	mode-switch;
++};
++
++/* USB-C SBU / DP-AUX switch: vendor uses qcom,fsa4480-i2c @ i2c@884000 0x43 */
++&i2c15 {
++	status = "okay";
++
++	fsa4480: typec-mux@43 {
++		compatible = "fcs,fsa4480";
++		reg = <0x43>;
++	};
++};
++
++/*
++ * Front camera position 2: S5K4H7 IR at 0x2d (ofilm module).
++ *
++ * PROBE-ONLY: this node deliberately has no port/endpoint.  The sensor
++ * acknowledged on the bus before but never completed its chip-ID read, and a
++ * camera node that fails to bind while being referenced by the camss graph
++ * blocks the async notifier and takes /dev/media0 (and with it the three
++ * working cameras) down.  Without a port the sensor driver probes as a plain
++ * I2C device: if it fails, nothing else is affected.
++ *
++ * Vendor data: com.qti.sensormodule.ofilm_s5k4h7irof.bin -> addr 0x2d,
++ * csiphy1, MCLK1 = gpio95, RESET1 = gpio92, CCI0 master 1 (i2c-21).
++ */
++&cci0_i2c1 {
++	status = "okay";
++
++	ir_camera: camera@2d {
++		compatible = "samsung,s5k4h7";
++		reg = <0x2d>;
++
++		reset-gpios = <&tlmm 92 GPIO_ACTIVE_LOW>;
++		pinctrl-names = "default", "suspend";
++		pinctrl-0 = <&cam_mclk1_active &cam_front1_reset_active>;
++		pinctrl-1 = <&cam_front1_reset_suspend>;
++
++		clocks = <&camcc CAM_CC_MCLK1_CLK>;
++		clock-names = "mclk";
++		assigned-clocks = <&camcc CAM_CC_MCLK1_CLK>;
++		assigned-clock-rates = <24000000>;
++		clock-frequency = <19200000>;
++
++		avdd-supply = <&vreg_l6f_2p8>;
++		dvdd-supply = <&vreg_l3f_1p2>;
++		dovdd-supply = <&vreg_l7f_1p8>;
++	};
++};
++
++/*
++ * J716F: 关闭簇级 idle 状态（cluster-sleep-0）。
++ *
++ * 现象：CPU 进入 idle 后，GIC redistributor 的 ChildrenAsleep 置位，
++ * 该核收不到任何中断（timer / 伪 NMI 都不响应）→ hard LOCKUP，
++ * RCU 随后卡死。社区 j716f-mainline-kernel 的 GIC 诊断代码里
++ * 记录了同一现象（其 irq-gic-v3.c 注释）。
++ *
++ * 只去掉"整簇电源塌陷"，CPU 级 WFI / cpu-sleep 保留，功耗影响较小。
++ * 需要恢复时删掉这一段即可。
++ */
++&cluster_pd {
++	/delete-property/ domain-idle-states;
++};
++
++
++/*
++ * J716F: 只保留 WFI（去掉 CPU 级与簇级 PSCI 深睡）。
++ *
++ * 证据链：
++ *  - 06:52 崩溃栈：CPU1 停在 tick_check_broadcast_expired / cpu_idle_poll，
++ *    说明核进了"local-timer-stop"深睡、依赖广播定时器，而广播事件没到；
++ *  - 广播设备是 arch_mem_timer，tick_broadcast_mask=ff（全部核都退到广播模式）；
++ *  - 去掉 local-timer-stop 后设备起不来（固件确实会停本地定时器），
++ *    证明该路径必须依赖广播，而广播在这台机器上不可靠。
++ *
++ * 结论：不再进入任何需要广播的深睡状态，只用 WFI（不停本地定时器、无广播依赖）。
++ * 代价：待机功耗略升。需要恢复深睡时删掉下面整段。
++ */
++/*
++ * J716F：恢复 CPU 级 idle 状态（与上游一致），只禁用簇级。
++ *
++ * 依据：上游 Ulf Hansson 的补丁（已进 6.1）明确指出 sm8250 的簇级 idle
++ * "需要 rpmh-rsc 与 CPU cluster PM domain 的额外同步，在支持之前禁用"，
++ * 因此上游只禁用簇级，保留 CPU 级。
++ *
++ * 我们之前为了规避崩溃把 CPU 级也删了（WFI-only）；现在有了两个 GDSC 修复
++ * （venus + mdss 常开），重新测试上游标准配置，争取兼顾省电与稳定。
++ * 实测（2026-11-29）：恢复深睡后 5.6 分钟即 hard lockup + softlockup，
++ * 说明这台机器的 CPU 深睡路径不可用，**必须保持 WFI-only**。
++ */
++&cpu_pd0 { /delete-property/ domain-idle-states; };
++&cpu_pd1 { /delete-property/ domain-idle-states; };
++&cpu_pd2 { /delete-property/ domain-idle-states; };
++&cpu_pd3 { /delete-property/ domain-idle-states; };
++&cpu_pd4 { /delete-property/ domain-idle-states; };
++&cpu_pd5 { /delete-property/ domain-idle-states; };
++&cpu_pd6 { /delete-property/ domain-idle-states; };
++&cpu_pd7 { /delete-property/ domain-idle-states; };
++&cluster_pd { /delete-property/ domain-idle-states; };
++

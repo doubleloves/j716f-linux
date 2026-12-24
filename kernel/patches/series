@@ -1,0 +1,6 @@
+0001-arm64-Kconfig-add-Cortex-A77-TLBI-erratum-4118414.patch
+0002-arm64-errata-apply-repeat-TLBI-workaround-to-Cortex-.patch
+0003-arm64-dts-qcom-j716f-bring-board-DTS-to-the-Dec-23-s.patch
+0004-soc-qcom-socinfo-expose-hardware-platform-attributes.patch
+0005-input-goodix-J716F-wake-only-resume-for-106.patch
+0006-arm64-dts-qcom-j716f-document-the-4MB-vendor-removed.patch

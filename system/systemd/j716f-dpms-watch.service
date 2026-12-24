@@ -1,0 +1,13 @@
+[Unit]
+Description=J716F DPMS watchdog (recover stuck display)
+After=gdm.service
+PartOf=graphical.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/j716f-dpms-watch
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=graphical.target

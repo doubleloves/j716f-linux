@@ -1,0 +1,11 @@
+[Unit]
+Description=J716F boot health snapshot
+After=multi-user.target graphical.target
+Wants=graphical.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/j716f-boot-health.sh
+
+[Install]
+WantedBy=multi-user.target

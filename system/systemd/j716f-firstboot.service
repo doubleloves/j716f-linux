@@ -1,0 +1,12 @@
+[Unit]
+Description=J716F first boot (resize rootfs + boot-ok)
+After=local-fs.target
+Before=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/j716f-firstboot.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

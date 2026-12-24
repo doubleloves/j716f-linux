@@ -1,0 +1,31 @@
+#!/bin/bash
+# 监测 DPMS：如果屏幕被关闭且长时间不恢复，重启 GDM 强制 modeset
+LOG=/var/log/j716f-dpms-watch.log
+DPMS=/sys/class/drm/card1-DSI-1/dpms
+BAD=0
+
+log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
+log "dpms watchdog started"
+
+while :; do
+    sleep 20
+
+    state=$(cat "$DPMS" 2>/dev/null)
+    if [ "$state" = "Off" ]; then
+        BAD=$((BAD + 1))
+        log "DPMS Off ($BAD/6)"
+        if [ "$BAD" -ge 6 ]; then
+            # 持续 2 分钟关闭 → 判断是真的该关还是卡住
+            n=$(pgrep -c gnome-shell 2>/dev/null)
+            if [ "${n:-0}" -gt 0 ]; then
+                log "==> DPMS stuck Off with session running, restarting gdm"
+                systemctl restart gdm
+                sleep 10
+            fi
+            BAD=0
+        fi
+    else
+        [ "$BAD" -gt 0 ] && log "DPMS back On"
+        BAD=0
+    fi
+done

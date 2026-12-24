@@ -1,0 +1,13 @@
+[Unit]
+Description=Keep Qualcomm Venus powered so GDSC cycling cannot disturb the DSI PLL
+After=multi-user.target
+# J716F: venus's MVS0/MVS0C GDSC power-collapse transitions cause visible
+# tearing on the internal DSI panel.  Pinning runtime PM to "on" keeps the
+# rail steady; hardware video encode/decode keeps working.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'D=$(find /sys/devices -name "aa00000.video-codec" | head -1); [ -n "$D" ] && echo on > "$D/power/control" && echo "venus PM pinned on: $D"'
+
+[Install]
+WantedBy=multi-user.target

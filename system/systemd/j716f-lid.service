@@ -1,0 +1,15 @@
+[Unit]
+Description=J716F lid switch (keyboard cover via vendor HID)
+After=multi-user.target
+ConditionPathExists=/dev/hidraw0
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/j716f-lid
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

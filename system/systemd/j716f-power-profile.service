@@ -1,0 +1,11 @@
+[Unit]
+Description=J716F power profile (default: no cap)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/j716f-power performance
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+[Unit]
+Description=J716F ambient-light auto brightness (SLPI/ssccli -> DSI backlight)
+After=hexagonrpcd-sdsp.service multi-user.target
+Wants=hexagonrpcd-sdsp.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/j716f-autobrightness
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

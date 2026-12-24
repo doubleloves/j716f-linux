@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=J716F auto screen keyboard
+Comment=Toggle screen keyboard based on 17EF:610B keyboard cover presence
+Exec=/usr/local/bin/j716f-osk-auto.sh
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

@@ -1,0 +1,6 @@
+#!/bin/sh
+# lightdm runs this with DISPLAY/XAUTHORITY of the seat, right after X starts.
+# Xft.dpi must go into the X resource DB, otherwise GTK ignores it.
+[ -f /etc/X11/Xresources/j716f-dpi ] && xrdb -merge /etc/X11/Xresources/j716f-dpi
+xrandr --dpi 144 2>/dev/null
+exit 0

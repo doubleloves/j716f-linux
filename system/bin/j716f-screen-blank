@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""
+J716F DPMS-free screen blank via VT switch.
+
+The DPU resume path is broken (first PP0 done IRQ is lost after resume).
+Instead of touching DPMS/suspend, switch the display to an unused text VT
+which has a black framebuffer, with kernel console printing muted, and switch
+back on the next power-key press. The DPU keeps scanning (DPMS stays On), so
+there is no modeset/DPU suspend-resume transition and no tearing.
+"""
+import fcntl
+import json
+import os
+import sys
+import time
+
+VT_ACTIVATE = 0x5606
+VT_WAITACTIVE = 0x5607
+STATE = "/run/j716f-screen-blank.state"
+PRINTK = "/proc/sys/kernel/printk"
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def active_vt():
+    s = open("/sys/class/tty/tty0/active").read().strip()
+    if not s.startswith("tty"):
+        raise RuntimeError("unexpected active VT: %r" % s)
+    return int(s[3:])
+
+
+def activate(n):
+    fd = os.open("/dev/tty0", os.O_RDWR)
+    try:
+        fcntl.ioctl(fd, VT_ACTIVATE, n)
+        fcntl.ioctl(fd, VT_WAITACTIVE, n)
+    finally:
+        os.close(fd)
+
+
+def write_tty(n, data):
+    fd = os.open("/dev/tty%d" % n, os.O_WRONLY | os.O_NOCTTY)
+    try:
+        os.write(fd, data)
+    finally:
+        os.close(fd)
+
+
+def read_printk():
+    return open(PRINTK).read().strip()
+
+
+def set_printk(text):
+    with open(PRINTK, "w") as f:
+        f.write(text + "\n")
+
+
+def muted_printk(orig):
+    parts = orig.split()
+    if parts:
+        parts[0] = "0"
+    return " ".join(parts) if parts else "0"
+
+
+def load_state():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return None
+
+
+def save_state(obj):
+    tmp = STATE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(obj, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, STATE)
+
+
+def blank():
+    if load_state() is not None:
+        log("already blanked")
+        return 0
+
+    orig = active_vt()
+    target = 2 if orig != 2 else 3
+    old_printk = read_printk()
+    state = {"orig": orig, "target": target, "printk": old_printk}
+
+    save_state(state)
+    try:
+        set_printk(muted_printk(old_printk))
+        os.sync()
+        activate(target)
+        # The unused VT has no getty. Clear it once and hide the fb cursor.
+        write_tty(target, b"\x1b[?25l\x1b[2J\x1b[H")
+        log("blanked vt%d -> vt%d (dpms untouched)" % (orig, target))
+        return 0
+    except Exception:
+        try:
+            activate(orig)
+        except Exception:
+            pass
+        set_printk(old_printk)
+        try:
+            os.unlink(STATE)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def unblank():
+    state = load_state()
+    if state is None:
+        log("not blanked")
+        return 0
+
+    orig = int(state["orig"])
+    try:
+        activate(orig)
+    finally:
+        try:
+            set_printk(state["printk"])
+        except Exception:
+            pass
+        try:
+            os.unlink(STATE)
+        except FileNotFoundError:
+            pass
+    log("unblanked vt%d" % orig)
+    return 0
+
+
+def recover():
+    if load_state() is not None:
+        return unblank()
+    return 0
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1] not in ("blank", "unblank", "toggle", "recover", "status"):
+        raise SystemExit("usage: j716f-screen-blank blank|unblank|toggle|recover|status")
+    action = sys.argv[1]
+    if action == "toggle":
+        action = "unblank" if load_state() is not None else "blank"
+    if action == "blank":
+        return blank()
+    if action == "unblank":
+        return unblank()
+    if action == "recover":
+        return recover()
+    if action == "status":
+        st = load_state()
+        log("state=%r active_vt=%d" % (st, active_vt()))
+        return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

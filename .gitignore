@@ -1,0 +1,18 @@
+# build artifacts / private images
+*.img
+*.img.gz
+*.tar.gz
+*.patch.bak
+__pycache__/
+*.pyc
+
+# vendor calibration XML and firmware are NOT redistributed
+*qdcm_calib_data*.xml
+*.mbn
+*.elf
+
+# local secrets / keys
+*.pem
+id_rsa
+id_ed25519
+.env

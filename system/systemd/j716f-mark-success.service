@@ -1,0 +1,11 @@
+[Unit]
+Description=Mark current A/B slot successful (ABL retry counter fix)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/qbootctl -m
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

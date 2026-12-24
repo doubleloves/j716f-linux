@@ -1,0 +1,98 @@
+﻿MODE 0 native_vivid default= 0 gamut= native pq= standard nfeatures= 14
+   feat 2 disable= true size= 272 bytes
+   feat 3 disable= true size= 117928 bytes
+   feat 7 disable= true size= 12300 bytes
+   feat 8 disable= true size= 12300 bytes
+   feat 14 disable= false size= 9560 bytes
+   feat 20 disable= true size= 88 bytes
+   feat 22 disable= true size= 0 bytes
+   feat 23 disable= true size= 32 bytes
+MODE 13 sRGB_standard default= 0 gamut= srgb pq= standard nfeatures= 14
+   feat 2 disable= true size= 272 bytes
+   feat 3 disable= false size= 117928 bytes
+   feat 4 disable= false size= 52744 bytes
+   feat 7 disable= false size= 12300 bytes
+   feat 8 disable= false size= 12300 bytes
+   feat 14 disable= false size= 9560 bytes
+   feat 20 disable= true size= 88 bytes
+   feat 22 disable= true size= 0 bytes
+   feat 23 disable= true size= 32 bytes
+MODE 15 sRGB_vivid default= 0 gamut= srgb pq= vivid nfeatures= 14
+   feat 2 disable= true size= 272 bytes
+   feat 3 disable= true size= 117928 bytes
+   feat 7 disable= true size= 12300 bytes
+   feat 8 disable= true size= 12300 bytes
+   feat 14 disable= false size= 9560 bytes
+   feat 20 disable= true size= 88 bytes
+   feat 22 disable= true size= 0 bytes
+   feat 23 disable= true size= 32 bytes
+MODE 16 sRGB_natural default= 0 gamut= srgb pq= natural nfeatures= 14
+   feat 2 disable= true size= 272 bytes
+   feat 3 disable= false size= 117928 bytes
+   feat 4 disable= false size= 52744 bytes
+   feat 7 disable= false size= 12300 bytes
+   feat 8 disable= false size= 12300 bytes
+   feat 14 disable= false size= 9560 bytes
+   feat 20 disable= true size= 88 bytes
+   feat 22 disable= true size= 0 bytes
+   feat 23 disable= true size= 32 bytes
+MODE 9 P3_standard default= 0 gamut= dcip3 pq= standard nfeatures= 14
+   feat 2 disable= true size= 272 bytes
+   feat 3 disable= false size= 117928 bytes
+   feat 4 disable= false size= 52744 bytes
+   feat 7 disable= false size= 12300 bytes
+   feat 8 disable= false size= 12300 bytes
+   feat 14 disable= false size= 9560 bytes
+   feat 20 disable= true size= 88 bytes
+   feat 22 disable= true size= 0 bytes
+   feat 23 disable= true size= 32 bytes
+MODE 11 P3_vivid default= 0 gamut= dcip3 pq= vivid nfeatures= 14
+   feat 2 disable= true size= 272 bytes
+   feat 3 disable= true size= 117928 bytes
+   feat 7 disable= true size= 12300 bytes
+   feat 8 disable= true size= 12300 bytes
+   feat 14 disable= false size= 9560 bytes
+   feat 20 disable= true size= 88 bytes
+   feat 22 disable= true size= 0 bytes
+   feat 23 disable= true size= 32 bytes
+MODE 12 p3_natural default= 0 gamut= dcip3 pq= natural nfeatures= 14
+   feat 2 disable= true size= 272 bytes
+   feat 3 disable= false size= 117928 bytes
+   feat 4 disable= false size= 52744 bytes
+   feat 7 disable= false size= 12300 bytes
+   feat 8 disable= false size= 12300 bytes
+   feat 14 disable= false size= 9560 bytes
+   feat 20 disable= true size= 88 bytes
+   feat 22 disable= true size= 0 bytes
+   feat 23 disable= true size= 32 bytes
+MODE 1 HDR_standard default= 0 gamut= dcip3 pq= standard nfeatures= 15
+   feat 2 disable= true size= 272 bytes
+   feat 3 disable= false size= 117928 bytes
+   feat 4 disable= false size= 52744 bytes
+   feat 7 disable= false size= 12300 bytes
+   feat 8 disable= false size= 12300 bytes
+   feat 14 disable= false size= 9560 bytes
+   feat 20 disable= true size= 88 bytes
+   feat 22 disable= true size= 0 bytes
+   feat 23 disable= true size= 32 bytes
+MODE 2 HDR_vivid default= 0 gamut= dcip3 pq= vivid nfeatures= 15
+   feat 2 disable= true size= 272 bytes
+   feat 3 disable= false size= 117928 bytes
+   feat 4 disable= false size= 52744 bytes
+   feat 7 disable= false size= 12300 bytes
+   feat 8 disable= false size= 12300 bytes
+   feat 14 disable= false size= 9560 bytes
+   feat 20 disable= true size= 88 bytes
+   feat 22 disable= true size= 0 bytes
+   feat 23 disable= true size= 32 bytes
+MODE 3 HDR_natural default= 0 gamut= dcip3 pq= natural nfeatures= 15
+   feat 2 disable= true size= 272 bytes
+   feat 3 disable= false size= 117928 bytes
+   feat 4 disable= false size= 52744 bytes
+   feat 7 disable= false size= 12300 bytes
+   feat 8 disable= false size= 12300 bytes
+   feat 14 disable= false size= 9560 bytes
+   feat 20 disable= true size= 88 bytes
+   feat 22 disable= true size= 0 bytes
+   feat 23 disable= true size= 32 bytes
+

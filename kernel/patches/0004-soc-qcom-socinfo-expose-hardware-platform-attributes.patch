@@ -1,0 +1,153 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: J716F Ubuntu work <root@j716f.local>
+Date: Wed, 23 Dec 2026 17:00:00 +0800
+Subject: [PATCH] soc: qcom: socinfo: expose hardware platform attributes
+
+Expose hw_platform, platform_subtype, platform_subtype_id and platform_version under sysfs for board identification.
+---
+ drivers/soc/qcom/socinfo.c | 118 +++++++++++++++++++++++++++++++++++++
+ 1 file changed, 118 insertions(+)
+
+diff --git a/drivers/soc/qcom/socinfo.c b/drivers/soc/qcom/socinfo.c
+index 18d7f1b..5605079 100644
+--- a/drivers/soc/qcom/socinfo.c
++++ b/drivers/soc/qcom/socinfo.c
+@@ -172,6 +172,120 @@ struct qcom_socinfo {
+ #endif /* CONFIG_DEBUG_FS */
+ };
+ 
++/* J716F: vendor libssc sensor registry reads these legacy sysfs files. */
++static struct socinfo *socinfo_smem;
++
++enum j716f_hw_platform {
++	HW_PLATFORM_UNKNOWN = 0,
++	HW_PLATFORM_SURF = 1,
++	HW_PLATFORM_FFA = 2,
++	HW_PLATFORM_FLUID = 3,
++	HW_PLATFORM_SVLTE_FFA = 4,
++	HW_PLATFORM_SVLTE_SURF = 5,
++	HW_PLATFORM_MTP_MDM = 7,
++	HW_PLATFORM_MTP = 8,
++	HW_PLATFORM_LIQUID = 9,
++	HW_PLATFORM_DRAGON = 10,
++	HW_PLATFORM_QRD = 11,
++	HW_PLATFORM_HRD = 13,
++	HW_PLATFORM_DTV = 14,
++	HW_PLATFORM_RCM = 21,
++	HW_PLATFORM_STP = 23,
++	HW_PLATFORM_SBC = 24,
++	HW_PLATFORM_HDK = 31,
++	HW_PLATFORM_ATP = 33,
++	HW_PLATFORM_IDP = 34,
++	HW_PLATFORM_INVALID
++};
++
++static const char * const j716f_hw_platform_names[] = {
++	[HW_PLATFORM_UNKNOWN] = "Unknown",
++	[HW_PLATFORM_SURF] = "Surf",
++	[HW_PLATFORM_FFA] = "FFA",
++	[HW_PLATFORM_FLUID] = "Fluid",
++	[HW_PLATFORM_SVLTE_FFA] = "SVLTE_FFA",
++	[HW_PLATFORM_SVLTE_SURF] = "SLVTE_SURF",
++	[HW_PLATFORM_MTP_MDM] = "MDM_MTP_NO_DISPLAY",
++	[HW_PLATFORM_MTP] = "MTP",
++	[HW_PLATFORM_LIQUID] = "Liquid",
++	[HW_PLATFORM_DRAGON] = "Dragon",
++	[HW_PLATFORM_QRD] = "QRD",
++	[HW_PLATFORM_HRD] = "HRD",
++	[HW_PLATFORM_DTV] = "DTV",
++	[HW_PLATFORM_RCM] = "RCM",
++	[HW_PLATFORM_STP] = "STP",
++	[HW_PLATFORM_SBC] = "SBC",
++	[HW_PLATFORM_HDK] = "HDK",
++	[HW_PLATFORM_ATP] = "ATP",
++	[HW_PLATFORM_IDP] = "IDP",
++	[HW_PLATFORM_INVALID] = "Invalid",
++};
++
++/* Non-QRD platform subtype names as returned by downstream msm_get_platform_subtype(). */
++static const char * const j716f_platform_subtype_names[] = {
++	"Unknown", "charm", "strange", "strange_2a", "Invalid"
++};
++
++static ssize_t hw_platform_show(struct device *dev,
++				struct device_attribute *attr, char *buf)
++{
++	u32 hw_plat;
++
++	if (!socinfo_smem)
++		return -ENODEV;
++	hw_plat = le32_to_cpu(socinfo_smem->hw_plat);
++	if (hw_plat >= ARRAY_SIZE(j716f_hw_platform_names) ||
++	    !j716f_hw_platform_names[hw_plat])
++		hw_plat = HW_PLATFORM_INVALID;
++	return sysfs_emit(buf, "%s\n", j716f_hw_platform_names[hw_plat]);
++}
++static DEVICE_ATTR_RO(hw_platform);
++
++static ssize_t platform_subtype_show(struct device *dev,
++				     struct device_attribute *attr, char *buf)
++{
++	u32 subtype;
++
++	if (!socinfo_smem)
++		return -ENODEV;
++	subtype = le32_to_cpu(socinfo_smem->hw_plat_subtype);
++	if (subtype >= ARRAY_SIZE(j716f_platform_subtype_names))
++		subtype = ARRAY_SIZE(j716f_platform_subtype_names) - 1;
++	return sysfs_emit(buf, "%s\n", j716f_platform_subtype_names[subtype]);
++}
++static DEVICE_ATTR_RO(platform_subtype);
++
++static ssize_t platform_subtype_id_show(struct device *dev,
++					struct device_attribute *attr, char *buf)
++{
++	if (!socinfo_smem)
++		return -ENODEV;
++	return sysfs_emit(buf, "%u\n",
++			  le32_to_cpu(socinfo_smem->hw_plat_subtype));
++}
++static DEVICE_ATTR_RO(platform_subtype_id);
++
++static ssize_t platform_version_show(struct device *dev,
++				     struct device_attribute *attr, char *buf)
++{
++	if (!socinfo_smem)
++		return -ENODEV;
++	return sysfs_emit(buf, "%u\n", le32_to_cpu(socinfo_smem->plat_ver));
++}
++static DEVICE_ATTR_RO(platform_version);
++
++static struct attribute *qcom_socinfo_attrs[] = {
++	&dev_attr_hw_platform.attr,
++	&dev_attr_platform_subtype.attr,
++	&dev_attr_platform_subtype_id.attr,
++	&dev_attr_platform_version.attr,
++	NULL,
++};
++
++static const struct attribute_group qcom_socinfo_attr_group = {
++	.attrs = qcom_socinfo_attrs,
++};
++
+ struct soc_id {
+ 	unsigned int id;
+ 	const char *name;
+@@ -782,6 +896,8 @@ static int qcom_socinfo_probe(struct platform_device *pdev)
+ 		return PTR_ERR(info);
+ 	}
+ 
++	socinfo_smem = info;
++
+ 	qs = devm_kzalloc(&pdev->dev, sizeof(*qs), GFP_KERNEL);
+ 	if (!qs)
+ 		return -ENOMEM;
+@@ -797,6 +913,8 @@ static int qcom_socinfo_probe(struct platform_device *pdev)
+ 	if (!qs->attr.soc_id || !qs->attr.revision)
+ 		return -ENOMEM;
+ 
++	qs->attr.custom_attr_group = &qcom_socinfo_attr_group;
++
+ 	if (offsetofend(struct socinfo, serial_num) <= item_size) {
+ 		qs->attr.serial_number = devm_kasprintf(&pdev->dev, GFP_KERNEL,
+ 							"%u",

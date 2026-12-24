@@ -1,0 +1,49 @@
+#!/bin/bash
+# 性能档位切换（配合 nohlt 控制功耗）
+# 用法: j716f-power [eco|balanced|performance|status]
+set +e
+MODE=${1:-status}
+
+apply_cap() {
+    local cap=$1
+    for c in 0 1 2 3 4 5 6 7; do
+        local d=/sys/devices/system/cpu/cpu$c/cpufreq
+        [ -d "$d" ] || continue
+        local frq
+        frq=$(cat $d/scaling_available_frequencies 2>/dev/null | tr ' ' '\n' | awk -v cap="$cap" '$1<=cap' | sort -n | tail -1)
+        if [ -n "$frq" ]; then
+            echo "$frq" > $d/scaling_max_freq 2>/dev/null
+        else
+            # 恢复硬件上限
+            cat $d/cpuinfo_max_freq > $d/scaling_max_freq 2>/dev/null
+        fi
+    done
+}
+
+case "$MODE" in
+    eco|省电)
+        apply_cap 1200000
+        echo "档位: 省电（CPU 上限 1.2GHz）"
+        ;;
+    balanced|平衡)
+        apply_cap 1800000
+        echo "档位: 平衡（CPU 上限 1.8GHz）"
+        ;;
+    performance|性能)
+        for c in 0 1 2 3 4 5 6 7; do
+            d=/sys/devices/system/cpu/cpu$c/cpufreq
+            [ -d "$d" ] || continue
+            cat $d/cpuinfo_max_freq > $d/scaling_max_freq 2>/dev/null
+        done
+        echo "档位: 性能（不限制）"
+        ;;
+    status|*)
+        echo "当前档位状态:"
+        for c in 0 4 7; do
+            echo "  cpu$c: $(cat /sys/devices/system/cpu/cpu$c/cpufreq/scaling_cur_freq 2>/dev/null | awk '{printf "%.0f",$1/1000}')MHz / 上限 $(cat /sys/devices/system/cpu/cpu$c/cpufreq/scaling_max_freq 2>/dev/null | awk '{printf "%.0f",$1/1000}')MHz"
+        done
+        echo "  电池: $(cat /sys/class/power_supply/bq27541-0/capacity 2>/dev/null)% $(cat /sys/class/power_supply/bq27541-0/status 2>/dev/null)"
+        echo "  电流: $(cat /sys/class/power_supply/bq27541-0/current_now 2>/dev/null | awk '{printf "%.0fmA", $1/1000}')"
+        echo "  温度: $(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null | awk '{printf "%.0fC", $1/1000}')"
+        ;;
+esac

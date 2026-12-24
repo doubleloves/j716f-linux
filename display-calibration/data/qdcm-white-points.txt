@@ -1,0 +1,8 @@
+﻿13 sRGB_standard header (0, 1024, 6) blockmax [1023, 967, 931] blockends [1023, 967, 931] 1023-normalized [1.0, 0.9453, 0.9101]
+16 sRGB_natural header (0, 1024, 6) blockmax [1023, 967, 935] blockends [1023, 967, 935] 1023-normalized [1.0, 0.9453, 0.914]
+9 P3_standard header (0, 1024, 6) blockmax [1023, 967, 931] blockends [1023, 967, 931] 1023-normalized [1.0, 0.9453, 0.9101]
+12 p3_natural header (0, 1024, 6) blockmax [1023, 967, 935] blockends [1023, 967, 935] 1023-normalized [1.0, 0.9453, 0.914]
+1 HDR_standard header (0, 1024, 6) blockmax [1023, 967, 935] blockends [1023, 967, 935] 1023-normalized [1.0, 0.9453, 0.914]
+2 HDR_vivid header (0, 1024, 6) blockmax [1023, 967, 935] blockends [1023, 967, 935] 1023-normalized [1.0, 0.9453, 0.914]
+3 HDR_natural header (0, 1024, 6) blockmax [1023, 967, 935] blockends [1023, 967, 935] 1023-normalized [1.0, 0.9453, 0.914]
+

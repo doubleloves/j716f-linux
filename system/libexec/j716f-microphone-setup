@@ -1,0 +1,84 @@
+#!/bin/bash
+# J716F 内置麦克风：选择脚 + DMIC 使能 + ALSA 采集路由
+# 2026-11-26 修正：libgpiod v2 语法；补上 DMIC EN；补 PM8150B GPIO1 选择脚
+set -u
+
+fail() { echo "J716F microphone: $*" >&2; exit 1; }
+
+tr '\000' '\n' </proc/device-tree/compatible | grep -qx 'lenovo,j716f' || fail 'unexpected board'
+
+find_chip() {
+    local found='' node
+    for node in /sys/bus/gpio/devices/gpiochip*; do
+        [ -e "$node/of_node" ] || continue
+        case "$(readlink -f "$node/of_node")" in
+            */pmic@2/gpio@c000)
+                tr '\000' '\n' <"$node/of_node/compatible" | grep -qx 'qcom,pm8150b-gpio' || fail 'unexpected PMIC GPIO compatible'
+                [ -z "$found" ] || fail 'ambiguous PM8150B GPIO controller'
+                found=${node##*/}
+                ;;
+        esac
+    done
+    [ -n "$found" ] || return 1
+    echo "$found"
+}
+
+setc() {
+    amixer -c L2021 cset "name=$1" "$2" >/dev/null 2>&1 || fail "cset failed: $1 = $2"
+}
+
+case "${1:-}" in
+    selector)
+        chip=''
+        for _ in $(seq 1 40); do chip=$(find_chip) && break; sleep 0.5; done
+        [ -n "$chip" ] || fail 'PM8150B GPIO controller unavailable'
+        # libgpiod v2：-c 指定 chip，gpioset 默认常驻直到被终止
+        echo "J716F microphone: holding $chip line 0 high (PM8150B GPIO1)"
+        exec gpioset -c "$chip" 0=1
+        ;;
+    routes)
+        chip=''
+        for _ in $(seq 1 40); do chip=$(find_chip) && break; sleep 0.5; done
+        [ -n "$chip" ] || fail 'PM8150B GPIO controller unavailable'
+
+        # 等选择脚被 gpioset 占用为输出
+        for _ in $(seq 1 40); do
+            gpioinfo -c "$chip" 2>/dev/null | grep -Eq 'line[[:space:]]+0:.*output.*consumer=gpioset' && break
+            sleep 0.25
+        done
+
+        # 等声卡
+        for _ in $(seq 1 40); do amixer -c L2021 info >/dev/null 2>&1 && break; sleep 0.5; done
+        amixer -c L2021 info >/dev/null 2>&1 || fail 'ALSA card L2021 unavailable'
+
+        # DMIC 使能（对应内核 qcom,msm-dmic-en，不开则全 0）
+        setc 'DMIC EN' on
+
+        # 清掉其它 TX 后端
+        setc 'MultiMedia2 Mixer VA_CODEC_DMA_TX_0' 'off off'
+        setc 'MultiMedia3 Mixer VA_CODEC_DMA_TX_0' 'off off'
+        setc 'MultiMedia3 Mixer PRI_MI2S_TX' 'off off'
+        for dec in 2 3 4 5 6 7; do setc "TX_AIF1_CAP Mixer DEC$dec" 'off off'; done
+
+        # DEC0/DEC1 <- DMIC2
+        for dec in 0 1; do
+            setc "TX DMIC MUX$dec" 'DMIC2'
+            setc "TX DEC$dec MUX" 'MSM_DMIC'
+            setc "TX_DEC$dec Volume" "${MIC_GAIN:-120}"
+            setc "TX_AIF1_CAP Mixer DEC$dec" 'on on'
+        done
+
+        # MultiMedia3 -> TX_CODEC_DMA_TX_3
+        setc 'MultiMedia3 Mixer TX_CODEC_DMA_TX_3' 'on on'
+        echo 'J716F microphone: selector + DMIC EN + capture routes OK'
+        ;;
+    status)
+        chip=$(find_chip) || { echo 'no chip'; exit 1; }
+        echo "chip=$chip"
+        gpioinfo -c "$chip" 2>/dev/null | grep -E 'line +(0|11):'
+        for c in 'DMIC EN' 'TX DMIC MUX0' 'TX DEC0 MUX' 'TX_DEC0 Volume' 'TX_AIF1_CAP Mixer DEC0' 'MultiMedia3 Mixer TX_CODEC_DMA_TX_3'; do
+            printf '  %-42s %s\n' "$c" "$(amixer -c L2021 cget "name=$c" 2>/dev/null | sed -n 's/^[[:space:]]*: values=//p' | tr '\n' ' ')"
+        done
+        ;;
+    *) fail 'usage: j716f-microphone-setup {selector|routes|status}' ;;
+esac

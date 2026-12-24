@@ -1,0 +1,5 @@
+#!/bin/bash
+set -e
+python3 /usr/local/sbin/j716f-write-bcb.py boot-recovery
+sync
+systemctl reboot

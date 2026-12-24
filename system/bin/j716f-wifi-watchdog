@@ -1,0 +1,67 @@
+#!/bin/bash
+# J716F WiFi 看门狗（合并版）
+# 分级恢复: nmcli 重连 → 重启 NM → PCIe unbind/bind → 重载模块
+LOG=/var/log/j716f-wifi-watchdog.log
+IFACE=wlp1s0
+DEV=0000:01:00.0
+FAIL=0
+
+log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
+
+check() {
+    local state gw
+    state=$(nmcli -f GENERAL.STATE device show "$IFACE" 2>/dev/null | awk -F: '{print $2}' | tr -d ' ')
+    echo "$state" | grep -q '^100' || return 1
+    ip -4 addr show "$IFACE" 2>/dev/null | grep -q 'inet ' || return 1
+    gw=$(ip route 2>/dev/null | awk '/^default/ && $0 ~ /'"$IFACE"'/ {print $3; exit}')
+    [ -n "$gw" ] || return 1
+    if command -v ping >/dev/null 2>&1; then
+        ping -c 1 -W 3 "$gw" >/dev/null 2>&1
+    else
+        timeout 3 bash -c "echo > /dev/tcp/$gw/53" 2>/dev/null
+    fi
+}
+
+log "watchdog v3 started (merged with pcie rebind)"
+while :; do
+    sleep 30
+
+    if check; then
+        [ "$FAIL" -gt 0 ] && log "recovered (was failing $FAIL)"
+        FAIL=0
+        continue
+    fi
+
+    FAIL=$((FAIL + 1))
+    log "check failed ($FAIL/3)"
+    [ "$FAIL" -lt 3 ] && continue
+
+    log "==> step 1: nmcli reconnect"
+    nmcli device disconnect "$IFACE" >/dev/null 2>&1
+    sleep 2
+    nmcli device connect "$IFACE" >/dev/null 2>&1
+    sleep 8
+    if check; then log "recovered: nmcli"; FAIL=0; continue; fi
+
+    log "==> step 2: restart NetworkManager"
+    systemctl restart NetworkManager >/dev/null 2>&1
+    sleep 12
+    if check; then log "recovered: NM restart"; FAIL=0; continue; fi
+
+    log "==> step 3: PCIe unbind/bind ath11k"
+    echo "$DEV" > /sys/bus/pci/drivers/ath11k_pci/unbind 2>/dev/null
+    sleep 2
+    echo "$DEV" > /sys/bus/pci/drivers/ath11k_pci/bind 2>/dev/null
+    sleep 10
+    if check; then log "recovered: pcie rebind"; FAIL=0; continue; fi
+
+    log "==> step 4: reload ath11k module"
+    modprobe -r ath11k_pci ath11k >/dev/null 2>&1
+    sleep 2
+    modprobe ath11k_pci >/dev/null 2>&1
+    sleep 12
+    if check; then log "recovered: module reload"; FAIL=0; continue; fi
+
+    log "!! all steps failed"
+    FAIL=0
+done

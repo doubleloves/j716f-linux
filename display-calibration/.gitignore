@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.img
+*.img.gz
+*qdcm_calib_data*.xml
+*.log.bak

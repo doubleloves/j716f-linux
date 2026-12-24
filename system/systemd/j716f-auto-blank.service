@@ -1,0 +1,13 @@
+[Unit]
+Description=J716F safe idle screen blank via VT switch (no DPMS/suspend)
+After=systemd-logind.service
+
+[Service]
+Type=simple
+Environment=J716F_AUTO_BLANK_SECONDS=300
+ExecStart=/usr/bin/python3 /usr/local/bin/j716f-auto-blank.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

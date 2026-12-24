@@ -1,0 +1,2468 @@
+--- /opt/j716f/linux-6.15.11/arch/arm64/boot/dts/qcom/pm8150.dtsi	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/arch/arm64/boot/dts/qcom/pm8150.dtsi	2026-11-25 16:30:41.415296804 +0800
+@@ -116,7 +116,7 @@
+ 			status = "disabled";
+ 		};
+ 
+-		rtc@6000 {
++		pm8150_rtc: rtc@6000 {
+ 			compatible = "qcom,pm8941-rtc";
+ 			reg = <0x6000>, <0x6100>;
+ 			reg-names = "rtc", "alarm";
+--- /opt/j716f/linux-6.15.11/arch/arm64/boot/dts/qcom/pm8150b.dtsi	2026-11-12 09:44:42.969412582 +0800
++++ /opt/kbuild-clean/arch/arm64/boot/dts/qcom/pm8150b.dtsi	2026-11-24 15:52:02.637061146 +0800
+@@ -153,23 +153,23 @@
+ 				label = "die_temp";
+ 			};
+ 
+-			channel@9 {
+-				reg = <ADC5_CHG_TEMP>;
+-				qcom,pre-scaling = <1 1>;
+-				label = "chg_temp";
+-			};
+-
+ 			channel@7 {
+-				reg = <ADC5_USB_IN_I>;
++				reg = <0x7>;
+ 				qcom,pre-scaling = <1 1>;
+ 				label = "usb_in_i_uv";
+ 			};
+ 
+ 			channel@8 {
+-				reg = <ADC5_USB_IN_V_16>;
+-				qcom,pre-scaling = <1 16>;
++				reg = <0x8>;
++				qcom,pre-scaling = <1 1>;
+ 				label = "usb_in_v_div_16";
+ 			};
++
++			channel@9 {
++				reg = <ADC5_CHG_TEMP>;
++				qcom,pre-scaling = <1 1>;
++				label = "chg_temp";
++			};
+ 		};
+ 
+ 		pm8150b_adc_tm: adc-tm@3500 {
+--- /opt/j716f/linux-6.15.11/arch/arm64/boot/dts/qcom/sm8250-lenovo-j716f.dts	2026-11-12 08:49:05.009065531 +0800
++++ /opt/kbuild-clean/arch/arm64/boot/dts/qcom/sm8250-lenovo-j716f.dts	2026-11-29 15:05:55.849374500 +0800
+@@ -1291,7 +1291,7 @@
+ 		port {
+ 			ov13b10_ep: endpoint {
+ 				link-frequencies = /bits/ 64 <560000000>;
+-				data-lanes = <1 2 3 4>;
++				data-lanes = <0 1 2 3>;
+ 				remote-endpoint = <&camss_csiphy0_in>;
+ 			};
+ 		};
+@@ -1351,6 +1351,7 @@
+ 	 * interface shape. Streaming from this position is unverified.
+ 	 */
+ 	front1: camera@10 {
++
+ 		compatible = "samsung,s5k4h7";
+ 		reg = <0x10>;
+ 
+@@ -1362,6 +1363,9 @@
+ 		pinctrl-1 = <&cam_front2_reset_suspend>;
+ 
+ 		clocks = <&camcc CAM_CC_MCLK2_CLK>;
++		clock-names = "mclk";
++		assigned-clocks = <&camcc CAM_CC_MCLK2_CLK>;
++		assigned-clock-rates = <24000000>;
+ 		clock-frequency = <19200000>;
+ 
+ 		/* Vendor rail map (fragment@44):
+@@ -1373,7 +1377,8 @@
+ 		port {
+ 			front1_ep: endpoint {
+ 				link-frequencies = /bits/ 64 <480000000>;
+-				data-lanes = <1 2 3 4>;
++				data-lanes = <0 1>;
++			clock-lanes = <7>;
+ 				remote-endpoint = <&camss_csiphy2_in>;
+ 			};
+ 		};
+@@ -2260,6 +2265,16 @@
+ 	status = "okay";
+ };
+ 
++/*
++ * J716F: USB1 固定为 peripheral（device）模式。
++ *
++ * 原因：typec（pmic-typec）与 dwc3 的角色切换链路在本板 DT 中未接通，
++ * 控制器永远停在 host 模式，导致没有 UDC、CDC-ACM 串口控制台不可用。
++ * 固定为 peripheral 后，dwc3 启动即注册 UDC，gadget（acm 串口）可绑定，
++ * 便于无人值守操作。
++ * 代价：失去 USB OTG 主机功能（键盘/鼠标/USB 存储）。
++ * 需要恢复 OTG 时改回 dr_mode = "otg" 并补齐角色切换链路。
++ */
+ &usb_1_dwc3 {
+ 	dr_mode = "peripheral";
+ };
+@@ -2279,8 +2294,18 @@
+ 	status = "okay";
+ };
+ 
++/*
++ * Venus (hardware video codec) is deliberately disabled on this board.
++ *
++ * With the vendor venus.mbn the encoder works but the *decoder* crashes the
++ * firmware (Exception cause=0x6, IP=0x3bcd4), and - more importantly - merely
++ * letting venus probe and hold its power/interconnect votes makes the DSI
++ * panel tear (verified by A/B: venus okay = tearing, venus disabled = clean).
++ * A stable display is worth far more than a half-working codec, so keep it
++ * off.  Software decode via ffmpeg/mpv works fine.
++ */
+ &venus {
+-	firmware-name = "qcom/sm8250/LENOVO/J716F/venus.bin";
++	firmware-name = "qcom/sm8250/LENOVO/J716F/venus.mbn";
+ 	status = "okay";
+ };
+ 
+@@ -2516,15 +2541,33 @@
+ 	status = "okay";
+ 
+ 	connector {
++		mode-switch = <&usb_1_qmpphy>;
++		orientation-switch = <&usb_1_qmpphy>;
+ 		compatible = "usb-c-connector";
+ 
+-		power-role = "sink";
+-		data-role = "device";
++		power-role = "dual";
++		data-role = "dual";
++		try-power-role = "sink";
+ 		self-powered;
+ 		op-sink-microwatt = <10000000>;
+ 
+ 		sink-pdos = <PDO_FIXED(5000, 3000, PDO_FIXED_USB_COMM)
+ 			     PDO_FIXED(9000, 3000, 0)>;
++		source-pdos = <PDO_FIXED(5000, 3000, PDO_FIXED_USB_COMM)>;
++
++		altmodes {
++			displayport {
++				svid = /bits/ 16 <0xff01>;
++				vdo = <0x1cdf>;
++			};
++		};
++
++		port {
++			dp_connector_ep: endpoint {
++			};
++		};
++
++
+ 	};
+ };
+ 
+@@ -2533,3 +2576,124 @@
+ 	regulator-max-microamp = <3000000>;
+ 	status = "okay";
+ };
++
++
++/* DP debug build */
++&mdss_dp {
++	status = "okay";
++	data-lanes = <0 1 2 3>;
++};
++
++&mdss_dp_out {
++	data-lanes = <0 1 2 3>;
++	remote-endpoint = <&dp_connector_ep>;
++};
++
++&usb_1_qmpphy_dp_in {
++	data-lanes = <0 1 2 3>;
++};
++
++&usb_1_qmpphy {
++	status = "okay";
++	orientation-switch;
++	mode-switch;
++};
++
++/* USB-C SBU / DP-AUX switch: vendor uses qcom,fsa4480-i2c @ i2c@884000 0x43 */
++&i2c15 {
++	status = "okay";
++
++	fsa4480: typec-mux@43 {
++		compatible = "fcs,fsa4480";
++		reg = <0x43>;
++	};
++};
++
++/*
++ * Front camera position 2: S5K4H7 IR at 0x2d (ofilm module).
++ *
++ * PROBE-ONLY: this node deliberately has no port/endpoint.  The sensor
++ * acknowledged on the bus before but never completed its chip-ID read, and a
++ * camera node that fails to bind while being referenced by the camss graph
++ * blocks the async notifier and takes /dev/media0 (and with it the three
++ * working cameras) down.  Without a port the sensor driver probes as a plain
++ * I2C device: if it fails, nothing else is affected.
++ *
++ * Vendor data: com.qti.sensormodule.ofilm_s5k4h7irof.bin -> addr 0x2d,
++ * csiphy1, MCLK1 = gpio95, RESET1 = gpio92, CCI0 master 1 (i2c-21).
++ */
++&cci0_i2c1 {
++	status = "okay";
++
++	ir_camera: camera@2d {
++		compatible = "samsung,s5k4h7";
++		reg = <0x2d>;
++
++		reset-gpios = <&tlmm 92 GPIO_ACTIVE_LOW>;
++		pinctrl-names = "default", "suspend";
++		pinctrl-0 = <&cam_mclk1_active &cam_front1_reset_active>;
++		pinctrl-1 = <&cam_front1_reset_suspend>;
++
++		clocks = <&camcc CAM_CC_MCLK1_CLK>;
++		clock-names = "mclk";
++		assigned-clocks = <&camcc CAM_CC_MCLK1_CLK>;
++		assigned-clock-rates = <24000000>;
++		clock-frequency = <19200000>;
++
++		avdd-supply = <&vreg_l6f_2p8>;
++		dvdd-supply = <&vreg_l3f_1p2>;
++		dovdd-supply = <&vreg_l7f_1p8>;
++	};
++};
++
++/*
++ * J716F: 关闭簇级 idle 状态（cluster-sleep-0）。
++ *
++ * 现象：CPU 进入 idle 后，GIC redistributor 的 ChildrenAsleep 置位，
++ * 该核收不到任何中断（timer / 伪 NMI 都不响应）→ hard LOCKUP，
++ * RCU 随后卡死。社区 j716f-mainline-kernel 的 GIC 诊断代码里
++ * 记录了同一现象（其 irq-gic-v3.c 注释）。
++ *
++ * 只去掉"整簇电源塌陷"，CPU 级 WFI / cpu-sleep 保留，功耗影响较小。
++ * 需要恢复时删掉这一段即可。
++ */
++&cluster_pd {
++	/delete-property/ domain-idle-states;
++};
++
++
++/*
++ * J716F: 只保留 WFI（去掉 CPU 级与簇级 PSCI 深睡）。
++ *
++ * 证据链：
++ *  - 06:52 崩溃栈：CPU1 停在 tick_check_broadcast_expired / cpu_idle_poll，
++ *    说明核进了"local-timer-stop"深睡、依赖广播定时器，而广播事件没到；
++ *  - 广播设备是 arch_mem_timer，tick_broadcast_mask=ff（全部核都退到广播模式）；
++ *  - 去掉 local-timer-stop 后设备起不来（固件确实会停本地定时器），
++ *    证明该路径必须依赖广播，而广播在这台机器上不可靠。
++ *
++ * 结论：不再进入任何需要广播的深睡状态，只用 WFI（不停本地定时器、无广播依赖）。
++ * 代价：待机功耗略升。需要恢复深睡时删掉下面整段。
++ */
++/*
++ * J716F：恢复 CPU 级 idle 状态（与上游一致），只禁用簇级。
++ *
++ * 依据：上游 Ulf Hansson 的补丁（已进 6.1）明确指出 sm8250 的簇级 idle
++ * "需要 rpmh-rsc 与 CPU cluster PM domain 的额外同步，在支持之前禁用"，
++ * 因此上游只禁用簇级，保留 CPU 级。
++ *
++ * 我们之前为了规避崩溃把 CPU 级也删了（WFI-only）；现在有了两个 GDSC 修复
++ * （venus + mdss 常开），重新测试上游标准配置，争取兼顾省电与稳定。
++ * 实测（2026-11-29）：恢复深睡后 5.6 分钟即 hard lockup + softlockup，
++ * 说明这台机器的 CPU 深睡路径不可用，**必须保持 WFI-only**。
++ */
++&cpu_pd0 { /delete-property/ domain-idle-states; };
++&cpu_pd1 { /delete-property/ domain-idle-states; };
++&cpu_pd2 { /delete-property/ domain-idle-states; };
++&cpu_pd3 { /delete-property/ domain-idle-states; };
++&cpu_pd4 { /delete-property/ domain-idle-states; };
++&cpu_pd5 { /delete-property/ domain-idle-states; };
++&cpu_pd6 { /delete-property/ domain-idle-states; };
++&cpu_pd7 { /delete-property/ domain-idle-states; };
++&cluster_pd { /delete-property/ domain-idle-states; };
++
+--- /opt/j716f/linux-6.15.11/drivers/clk/qcom/dispcc-sm8250.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/clk/qcom/dispcc-sm8250.c	2026-11-29 10:54:15.599498950 +0800
+@@ -1152,7 +1152,8 @@
+ 		.name = "mdss_gdsc",
+ 	},
+ 	.pwrsts = PWRSTS_OFF_ON,
+-	.flags = HW_CTRL | RETAIN_FF_ENABLE,
++	/* J716F: mdss GDSC always-on（显示电源域被关会导致花屏） */
++	.flags = HW_CTRL | RETAIN_FF_ENABLE | ALWAYS_ON,
+ };
+ 
+ static struct clk_regmap *disp_cc_sm8250_clocks[] = {
+--- /opt/j716f/linux-6.15.11/drivers/clk/qcom/videocc-sm8250.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/clk/qcom/videocc-sm8250.c	2026-11-29 00:22:00.314265062 +0800
+@@ -275,7 +275,7 @@
+ 	.pd = {
+ 		.name = "mvs0c_gdsc",
+ 	},
+-	.flags = 0,
++	.flags = ALWAYS_ON,	/* J716F: venus GDSC always-on */
+ 	.pwrsts = PWRSTS_OFF_ON,
+ };
+ 
+@@ -284,7 +284,7 @@
+ 	.pd = {
+ 		.name = "mvs1c_gdsc",
+ 	},
+-	.flags = 0,
++	.flags = ALWAYS_ON,	/* J716F: venus GDSC always-on */
+ 	.pwrsts = PWRSTS_OFF_ON,
+ };
+ 
+@@ -293,7 +293,7 @@
+ 	.pd = {
+ 		.name = "mvs0_gdsc",
+ 	},
+-	.flags = HW_CTRL_TRIGGER,
++	.flags = HW_CTRL_TRIGGER | ALWAYS_ON,	/* J716F: venus GDSC always-on */
+ 	.pwrsts = PWRSTS_OFF_ON,
+ };
+ 
+@@ -302,7 +302,7 @@
+ 	.pd = {
+ 		.name = "mvs1_gdsc",
+ 	},
+-	.flags = HW_CTRL_TRIGGER,
++	.flags = HW_CTRL_TRIGGER | ALWAYS_ON,	/* J716F: venus GDSC always-on */
+ 	.pwrsts = PWRSTS_OFF_ON,
+ };
+ 
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/bridge/aux-hpd-bridge.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/bridge/aux-hpd-bridge.c	2026-11-24 17:43:21.805170083 +0800
+@@ -13,7 +13,14 @@
+ 
+ static DEFINE_IDA(drm_aux_hpd_bridge_ida);
+ 
++/* J716F: track all HPD bridges so the typec altmode stack can report HPD
++ * without a firmware (PMIC GLINK) notification path.
++ */
++static LIST_HEAD(drm_aux_hpd_bridge_list);
++static DEFINE_MUTEX(drm_aux_hpd_bridge_lock);
++
+ struct drm_aux_hpd_bridge_data {
++	struct list_head list;
+ 	struct drm_bridge bridge;
+ 	struct device *dev;
+ };
+@@ -156,6 +163,26 @@
+ }
+ EXPORT_SYMBOL_GPL(drm_aux_hpd_bridge_notify);
+ 
++void drm_aux_hpd_bridge_notify_all(enum drm_connector_status status)
++{
++	struct drm_aux_hpd_bridge_data *data;
++
++	{
++		int n = 0;
++
++		mutex_lock(&drm_aux_hpd_bridge_lock);
++		list_for_each_entry(data, &drm_aux_hpd_bridge_list, list) {
++			pr_info("J716F-NOTIFY-ALL: notify %ps status=%d\n",
++				data->bridge.of_node, status);
++			drm_bridge_hpd_notify(&data->bridge, status);
++			n++;
++		}
++		mutex_unlock(&drm_aux_hpd_bridge_lock);
++		pr_info("J716F-NOTIFY-ALL: done, %d bridges\n", n);
++	}
++}
++EXPORT_SYMBOL_GPL(drm_aux_hpd_bridge_notify_all);
++
+ static int drm_aux_hpd_bridge_attach(struct drm_bridge *bridge,
+ 				     enum drm_bridge_attach_flags flags)
+ {
+@@ -187,6 +214,10 @@
+ 
+ 	auxiliary_set_drvdata(auxdev, data);
+ 
++	mutex_lock(&drm_aux_hpd_bridge_lock);
++	list_add_tail(&data->list, &drm_aux_hpd_bridge_list);
++	mutex_unlock(&drm_aux_hpd_bridge_lock);
++
+ 	return devm_drm_bridge_add(data->dev, &data->bridge);
+ }
+ 
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c	2026-11-12 10:50:21.468402911 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c	2026-11-25 16:10:26.183679988 +0800
+@@ -762,22 +762,10 @@
+ 
+ 	memset(cfg, 0, sizeof(struct dpu_hw_pcc_cfg));
+ 
+-	ctm = state->ctm ? (struct drm_color_ctm *)state->ctm->data : NULL;
++	ctm = (struct drm_color_ctm *)state->ctm->data;
+ 
+-	if (!ctm) {
+-
+-	/* J716F_PCC_DEFAULT: 面板白点偏暖，无用户 CTM 时套用 QDCM 白点增益 */
+-	cfg->r.r = 30224;	/* 0.9220 * 32768 */
+-	cfg->g.r = 0;
+-	cfg->b.r = 0;
+-	cfg->r.g = 0;
+-	cfg->g.g = 31420;	/* 0.9589 * 32768 */
+-	cfg->b.g = 0;
+-	cfg->r.b = 0;
+-	cfg->g.b = 0;
+-	cfg->b.b = 32768;	/* 1.0000 */
++	if (!ctm)
+ 		return;
+-	}
+ 
+ 	cfg->r.r = CONVERT_S3_15(ctm->matrix[0]);
+ 	cfg->g.r = CONVERT_S3_15(ctm->matrix[1]);
+@@ -792,17 +780,288 @@
+ 	cfg->b.b = CONVERT_S3_15(ctm->matrix[8]);
+ }
+ 
++/*
++ * J716F_PCC_DEFAULT: the RM69380 AMOLED panel has a warm white point.
++ * The vendor QDCM calibration gives, at the white point,
++ *   R = 943/1023 (0.922), G = 981/1023 (0.959), B = 1.0
++ * Apply those gains through the DSPP PCC block whenever userspace has not
++ * provided its own CTM, so fbcon/tty and every DRM client are corrected.
++ */
++static void _dpu_crtc_get_default_pcc_cfg(struct dpu_hw_pcc_cfg *cfg)
++{
++	memset(cfg, 0, sizeof(*cfg));
++	cfg->r.r = CONVERT_S3_15((u64)(0.800 * 4294967296.0));	/* TEST */
++	cfg->g.g = CONVERT_S3_15((u64)(0.900 * 4294967296.0));	/* TEST */
++	cfg->b.b = CONVERT_S3_15((u64)(1.000 * 4294967296.0));
++}
++
++/*
++ * J716F_GC_DEFAULT: panel white point correction through the DSPP GC block.
++ * Gains R=0.500 G=0.700 B=1.000, gamma 2.2, 10-bit entries.
++ */
++static const u16 j716f_gc_r[DPU_GAMMA_LUT_SIZE] = {
++	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1,
++	1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
++	1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2,
++	2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3,
++	3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4,
++	4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5,
++	5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 7, 7, 7,
++	7, 7, 7, 7, 7, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 9,
++	9, 9, 9, 9, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 11,
++	11, 11, 11, 11, 11, 11, 11, 12, 12, 12, 12, 12, 12, 12, 13, 13,
++	13, 13, 13, 13, 13, 14, 14, 14, 14, 14, 14, 15, 15, 15, 15, 15,
++	15, 16, 16, 16, 16, 16, 16, 17, 17, 17, 17, 17, 17, 18, 18, 18,
++	18, 18, 18, 19, 19, 19, 19, 19, 20, 20, 20, 20, 20, 20, 21, 21,
++	21, 21, 21, 22, 22, 22, 22, 22, 23, 23, 23, 23, 23, 24, 24, 24,
++	24, 24, 25, 25, 25, 25, 26, 26, 26, 26, 26, 27, 27, 27, 27, 28,
++	28, 28, 28, 28, 29, 29, 29, 29, 30, 30, 30, 30, 31, 31, 31, 31,
++	31, 32, 32, 32, 32, 33, 33, 33, 33, 34, 34, 34, 34, 35, 35, 35,
++	35, 36, 36, 36, 36, 37, 37, 37, 38, 38, 38, 38, 39, 39, 39, 39,
++	40, 40, 40, 40, 41, 41, 41, 42, 42, 42, 42, 43, 43, 43, 44, 44,
++	44, 44, 45, 45, 45, 46, 46, 46, 47, 47, 47, 47, 48, 48, 48, 49,
++	49, 49, 50, 50, 50, 50, 51, 51, 51, 52, 52, 52, 53, 53, 53, 54,
++	54, 54, 55, 55, 55, 56, 56, 56, 57, 57, 57, 58, 58, 58, 59, 59,
++	59, 60, 60, 60, 61, 61, 61, 62, 62, 62, 63, 63, 63, 64, 64, 64,
++	65, 65, 66, 66, 66, 67, 67, 67, 68, 68, 68, 69, 69, 70, 70, 70,
++	71, 71, 71, 72, 72, 73, 73, 73, 74, 74, 74, 75, 75, 76, 76, 76,
++	77, 77, 78, 78, 78, 79, 79, 80, 80, 80, 81, 81, 82, 82, 82, 83,
++	83, 84, 84, 84, 85, 85, 86, 86, 86, 87, 87, 88, 88, 89, 89, 89,
++	90, 90, 91, 91, 92, 92, 92, 93, 93, 94, 94, 95, 95, 95, 96, 96,
++	97, 97, 98, 98, 99, 99, 99, 100, 100, 101, 101, 102, 102, 103, 103, 104,
++	104, 104, 105, 105, 106, 106, 107, 107, 108, 108, 109, 109, 110, 110, 111, 111,
++	112, 112, 113, 113, 113, 114, 114, 115, 115, 116, 116, 117, 117, 118, 118, 119,
++	119, 120, 120, 121, 121, 122, 122, 123, 123, 124, 124, 125, 125, 126, 126, 127,
++	127, 128, 129, 129, 130, 130, 131, 131, 132, 132, 133, 133, 134, 134, 135, 135,
++	136, 136, 137, 137, 138, 139, 139, 140, 140, 141, 141, 142, 142, 143, 143, 144,
++	145, 145, 146, 146, 147, 147, 148, 148, 149, 150, 150, 151, 151, 152, 152, 153,
++	154, 154, 155, 155, 156, 156, 157, 158, 158, 159, 159, 160, 160, 161, 162, 162,
++	163, 163, 164, 165, 165, 166, 166, 167, 168, 168, 169, 169, 170, 171, 171, 172,
++	172, 173, 174, 174, 175, 175, 176, 177, 177, 178, 179, 179, 180, 180, 181, 182,
++	182, 183, 184, 184, 185, 185, 186, 187, 187, 188, 189, 189, 190, 191, 191, 192,
++	192, 193, 194, 194, 195, 196, 196, 197, 198, 198, 199, 200, 200, 201, 202, 202,
++	203, 204, 204, 205, 206, 206, 207, 208, 208, 209, 210, 210, 211, 212, 212, 213,
++	214, 214, 215, 216, 216, 217, 218, 219, 219, 220, 221, 221, 222, 223, 223, 224,
++	225, 225, 226, 227, 228, 228, 229, 230, 230, 231, 232, 233, 233, 234, 235, 235,
++	236, 237, 238, 238, 239, 240, 241, 241, 242, 243, 243, 244, 245, 246, 246, 247,
++	248, 249, 249, 250, 251, 252, 252, 253, 254, 255, 255, 256, 257, 258, 258, 259,
++	260, 261, 261, 262, 263, 264, 264, 265, 266, 267, 268, 268, 269, 270, 271, 271,
++	272, 273, 274, 275, 275, 276, 277, 278, 278, 279, 280, 281, 282, 282, 283, 284,
++	285, 286, 286, 287, 288, 289, 290, 290, 291, 292, 293, 294, 295, 295, 296, 297,
++	298, 299, 299, 300, 301, 302, 303, 304, 304, 305, 306, 307, 308, 309, 309, 310,
++	311, 312, 313, 314, 314, 315, 316, 317, 318, 319, 320, 320, 321, 322, 323, 324,
++	325, 325, 326, 327, 328, 329, 330, 331, 332, 332, 333, 334, 335, 336, 337, 338,
++	339, 339, 340, 341, 342, 343, 344, 345, 346, 346, 347, 348, 349, 350, 351, 352,
++	353, 354, 355, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 365, 366,
++	367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 377, 378, 379, 380, 381,
++	382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 393, 394, 395, 396,
++	397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412,
++	413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428,
++	429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444,
++	445, 446, 447, 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460,
++	461, 462, 463, 464, 465, 466, 467, 469, 470, 471, 472, 473, 474, 475, 476, 477,
++	478, 479, 480, 481, 482, 483, 484, 485, 487, 488, 489, 490, 491, 492, 493, 494,
++	495, 496, 497, 498, 499, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 512,
++};
++
++static const u16 j716f_gc_g[DPU_GAMMA_LUT_SIZE] = {
++	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++	0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
++	1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2,
++	2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3,
++	3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4,
++	4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5,
++	6, 6, 6, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, 7,
++	7, 8, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 9, 9, 9,
++	10, 10, 10, 10, 10, 10, 10, 11, 11, 11, 11, 11, 11, 12, 12, 12,
++	12, 12, 12, 13, 13, 13, 13, 13, 13, 14, 14, 14, 14, 14, 15, 15,
++	15, 15, 15, 15, 16, 16, 16, 16, 16, 17, 17, 17, 17, 17, 18, 18,
++	18, 18, 18, 19, 19, 19, 19, 20, 20, 20, 20, 20, 21, 21, 21, 21,
++	22, 22, 22, 22, 22, 23, 23, 23, 23, 24, 24, 24, 24, 25, 25, 25,
++	25, 26, 26, 26, 26, 27, 27, 27, 27, 28, 28, 28, 28, 29, 29, 29,
++	29, 30, 30, 30, 31, 31, 31, 31, 32, 32, 32, 33, 33, 33, 33, 34,
++	34, 34, 35, 35, 35, 35, 36, 36, 36, 37, 37, 37, 38, 38, 38, 39,
++	39, 39, 39, 40, 40, 40, 41, 41, 41, 42, 42, 42, 43, 43, 43, 44,
++	44, 44, 45, 45, 45, 46, 46, 46, 47, 47, 47, 48, 48, 49, 49, 49,
++	50, 50, 50, 51, 51, 51, 52, 52, 53, 53, 53, 54, 54, 54, 55, 55,
++	56, 56, 56, 57, 57, 57, 58, 58, 59, 59, 59, 60, 60, 61, 61, 61,
++	62, 62, 63, 63, 63, 64, 64, 65, 65, 66, 66, 66, 67, 67, 68, 68,
++	68, 69, 69, 70, 70, 71, 71, 72, 72, 72, 73, 73, 74, 74, 75, 75,
++	76, 76, 76, 77, 77, 78, 78, 79, 79, 80, 80, 81, 81, 82, 82, 82,
++	83, 83, 84, 84, 85, 85, 86, 86, 87, 87, 88, 88, 89, 89, 90, 90,
++	91, 91, 92, 92, 93, 93, 94, 94, 95, 95, 96, 96, 97, 97, 98, 98,
++	99, 99, 100, 100, 101, 102, 102, 103, 103, 104, 104, 105, 105, 106, 106, 107,
++	107, 108, 109, 109, 110, 110, 111, 111, 112, 112, 113, 114, 114, 115, 115, 116,
++	116, 117, 118, 118, 119, 119, 120, 120, 121, 122, 122, 123, 123, 124, 125, 125,
++	126, 126, 127, 128, 128, 129, 129, 130, 131, 131, 132, 132, 133, 134, 134, 135,
++	136, 136, 137, 137, 138, 139, 139, 140, 141, 141, 142, 142, 143, 144, 144, 145,
++	146, 146, 147, 148, 148, 149, 150, 150, 151, 152, 152, 153, 154, 154, 155, 156,
++	156, 157, 158, 158, 159, 160, 160, 161, 162, 162, 163, 164, 164, 165, 166, 166,
++	167, 168, 169, 169, 170, 171, 171, 172, 173, 173, 174, 175, 176, 176, 177, 178,
++	178, 179, 180, 181, 181, 182, 183, 184, 184, 185, 186, 187, 187, 188, 189, 189,
++	190, 191, 192, 192, 193, 194, 195, 195, 196, 197, 198, 199, 199, 200, 201, 202,
++	202, 203, 204, 205, 205, 206, 207, 208, 209, 209, 210, 211, 212, 213, 213, 214,
++	215, 216, 217, 217, 218, 219, 220, 221, 221, 222, 223, 224, 225, 225, 226, 227,
++	228, 229, 230, 230, 231, 232, 233, 234, 235, 235, 236, 237, 238, 239, 240, 241,
++	241, 242, 243, 244, 245, 246, 246, 247, 248, 249, 250, 251, 252, 253, 253, 254,
++	255, 256, 257, 258, 259, 260, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269,
++	269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 279, 280, 281, 282, 283,
++	284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 293, 294, 295, 296, 297, 298,
++	299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314,
++	315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330,
++	331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346,
++	347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 359, 360, 361, 362, 363,
++	364, 365, 366, 367, 368, 369, 370, 371, 372, 374, 375, 376, 377, 378, 379, 380,
++	381, 382, 383, 384, 385, 387, 388, 389, 390, 391, 392, 393, 394, 395, 397, 398,
++	399, 400, 401, 402, 403, 404, 406, 407, 408, 409, 410, 411, 412, 413, 415, 416,
++	417, 418, 419, 420, 422, 423, 424, 425, 426, 427, 428, 430, 431, 432, 433, 434,
++	435, 437, 438, 439, 440, 441, 443, 444, 445, 446, 447, 448, 450, 451, 452, 453,
++	454, 456, 457, 458, 459, 461, 462, 463, 464, 465, 467, 468, 469, 470, 471, 473,
++	474, 475, 476, 478, 479, 480, 481, 483, 484, 485, 486, 488, 489, 490, 491, 493,
++	494, 495, 496, 498, 499, 500, 501, 503, 504, 505, 506, 508, 509, 510, 512, 513,
++	514, 515, 517, 518, 519, 521, 522, 523, 525, 526, 527, 528, 530, 531, 532, 534,
++	535, 536, 538, 539, 540, 542, 543, 544, 546, 547, 548, 550, 551, 552, 554, 555,
++	556, 558, 559, 560, 562, 563, 564, 566, 567, 568, 570, 571, 572, 574, 575, 577,
++	578, 579, 581, 582, 583, 585, 586, 588, 589, 590, 592, 593, 594, 596, 597, 599,
++	600, 601, 603, 604, 606, 607, 608, 610, 611, 613, 614, 616, 617, 618, 620, 621,
++	623, 624, 626, 627, 628, 630, 631, 633, 634, 636, 637, 638, 640, 641, 643, 644,
++	646, 647, 649, 650, 652, 653, 654, 656, 657, 659, 660, 662, 663, 665, 666, 668,
++	669, 671, 672, 674, 675, 677, 678, 680, 681, 683, 684, 686, 687, 689, 690, 692,
++	693, 695, 696, 698, 699, 701, 702, 704, 705, 707, 708, 710, 711, 713, 715, 716,
++};
++
++static const u16 j716f_gc_b[DPU_GAMMA_LUT_SIZE] = {
++	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++	1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
++	1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
++	2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4,
++	4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5,
++	6, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 8, 8,
++	8, 8, 8, 8, 9, 9, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10,
++	11, 11, 11, 11, 11, 11, 12, 12, 12, 12, 12, 13, 13, 13, 13, 13,
++	14, 14, 14, 14, 15, 15, 15, 15, 15, 16, 16, 16, 16, 17, 17, 17,
++	17, 18, 18, 18, 18, 18, 19, 19, 19, 19, 20, 20, 20, 21, 21, 21,
++	21, 22, 22, 22, 22, 23, 23, 23, 23, 24, 24, 24, 25, 25, 25, 25,
++	26, 26, 26, 27, 27, 27, 28, 28, 28, 29, 29, 29, 29, 30, 30, 30,
++	31, 31, 31, 32, 32, 32, 33, 33, 33, 34, 34, 34, 35, 35, 35, 36,
++	36, 37, 37, 37, 38, 38, 38, 39, 39, 39, 40, 40, 41, 41, 41, 42,
++	42, 43, 43, 43, 44, 44, 44, 45, 45, 46, 46, 46, 47, 47, 48, 48,
++	49, 49, 49, 50, 50, 51, 51, 52, 52, 52, 53, 53, 54, 54, 55, 55,
++	55, 56, 56, 57, 57, 58, 58, 59, 59, 60, 60, 61, 61, 61, 62, 62,
++	63, 63, 64, 64, 65, 65, 66, 66, 67, 67, 68, 68, 69, 69, 70, 70,
++	71, 71, 72, 72, 73, 73, 74, 75, 75, 76, 76, 77, 77, 78, 78, 79,
++	79, 80, 80, 81, 82, 82, 83, 83, 84, 84, 85, 85, 86, 87, 87, 88,
++	88, 89, 89, 90, 91, 91, 92, 92, 93, 94, 94, 95, 95, 96, 97, 97,
++	98, 98, 99, 100, 100, 101, 102, 102, 103, 103, 104, 105, 105, 106, 107, 107,
++	108, 109, 109, 110, 110, 111, 112, 112, 113, 114, 114, 115, 116, 116, 117, 118,
++	118, 119, 120, 121, 121, 122, 123, 123, 124, 125, 125, 126, 127, 127, 128, 129,
++	130, 130, 131, 132, 132, 133, 134, 135, 135, 136, 137, 138, 138, 139, 140, 141,
++	141, 142, 143, 144, 144, 145, 146, 147, 147, 148, 149, 150, 150, 151, 152, 153,
++	154, 154, 155, 156, 157, 157, 158, 159, 160, 161, 161, 162, 163, 164, 165, 166,
++	166, 167, 168, 169, 170, 170, 171, 172, 173, 174, 175, 175, 176, 177, 178, 179,
++	180, 181, 181, 182, 183, 184, 185, 186, 187, 187, 188, 189, 190, 191, 192, 193,
++	194, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 203, 204, 205, 206, 207,
++	208, 209, 210, 211, 212, 213, 214, 215, 216, 216, 217, 218, 219, 220, 221, 222,
++	223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238,
++	239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254,
++	255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 269, 270, 271,
++	272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 283, 284, 285, 286, 287, 288,
++	289, 290, 291, 292, 294, 295, 296, 297, 298, 299, 300, 301, 303, 304, 305, 306,
++	307, 308, 309, 311, 312, 313, 314, 315, 316, 317, 319, 320, 321, 322, 323, 324,
++	326, 327, 328, 329, 330, 332, 333, 334, 335, 336, 338, 339, 340, 341, 342, 344,
++	345, 346, 347, 348, 350, 351, 352, 353, 355, 356, 357, 358, 360, 361, 362, 363,
++	365, 366, 367, 368, 370, 371, 372, 373, 375, 376, 377, 378, 380, 381, 382, 384,
++	385, 386, 387, 389, 390, 391, 393, 394, 395, 397, 398, 399, 401, 402, 403, 405,
++	406, 407, 409, 410, 411, 413, 414, 415, 417, 418, 419, 421, 422, 423, 425, 426,
++	427, 429, 430, 432, 433, 434, 436, 437, 438, 440, 441, 443, 444, 445, 447, 448,
++	450, 451, 452, 454, 455, 457, 458, 459, 461, 462, 464, 465, 467, 468, 469, 471,
++	472, 474, 475, 477, 478, 480, 481, 483, 484, 485, 487, 488, 490, 491, 493, 494,
++	496, 497, 499, 500, 502, 503, 505, 506, 508, 509, 511, 512, 514, 515, 517, 518,
++	520, 521, 523, 524, 526, 527, 529, 530, 532, 534, 535, 537, 538, 540, 541, 543,
++	544, 546, 548, 549, 551, 552, 554, 555, 557, 559, 560, 562, 563, 565, 567, 568,
++	570, 571, 573, 575, 576, 578, 579, 581, 583, 584, 586, 587, 589, 591, 592, 594,
++	596, 597, 599, 601, 602, 604, 605, 607, 609, 610, 612, 614, 615, 617, 619, 620,
++	622, 624, 625, 627, 629, 631, 632, 634, 636, 637, 639, 641, 642, 644, 646, 648,
++	649, 651, 653, 654, 656, 658, 660, 661, 663, 665, 667, 668, 670, 672, 674, 675,
++	677, 679, 681, 682, 684, 686, 688, 689, 691, 693, 695, 697, 698, 700, 702, 704,
++	705, 707, 709, 711, 713, 714, 716, 718, 720, 722, 724, 725, 727, 729, 731, 733,
++	735, 736, 738, 740, 742, 744, 746, 747, 749, 751, 753, 755, 757, 759, 760, 762,
++	764, 766, 768, 770, 772, 774, 776, 777, 779, 781, 783, 785, 787, 789, 791, 793,
++	795, 796, 798, 800, 802, 804, 806, 808, 810, 812, 814, 816, 818, 820, 822, 824,
++	826, 828, 829, 831, 833, 835, 837, 839, 841, 843, 845, 847, 849, 851, 853, 855,
++	857, 859, 861, 863, 865, 867, 869, 871, 873, 875, 877, 879, 881, 883, 885, 887,
++	889, 892, 894, 896, 898, 900, 902, 904, 906, 908, 910, 912, 914, 916, 918, 920,
++	922, 925, 927, 929, 931, 933, 935, 937, 939, 941, 943, 945, 948, 950, 952, 954,
++	956, 958, 960, 962, 965, 967, 969, 971, 973, 975, 977, 980, 982, 984, 986, 988,
++	990, 992, 995, 997, 999, 1001, 1003, 1005, 1008, 1010, 1012, 1014, 1016, 1019, 1021, 1023,
++};
++
++static void _dpu_crtc_get_default_gc_lut(struct dpu_hw_gc_lut *gc_lut)
++{
++	int i;
++
++	memset(gc_lut, 0, sizeof(*gc_lut));
++
++	for (i = 0; i < DPU_GAMMA_LUT_SIZE; i++) {
++		u32 r = j716f_gc_r[i];
++		u32 g = j716f_gc_g[i];
++		u32 b = j716f_gc_b[i];
++		int shift = (i & 1) ? 16 : 0;
++
++		gc_lut->c0[i / 2] |= g << shift;
++		gc_lut->c1[i / 2] |= b << shift;
++		gc_lut->c2[i / 2] |= r << shift;
++	}
++
++	gc_lut->flags = 0;
++}
++
++static void _dpu_crtc_get_gc_lut(struct drm_crtc_state *state,
++		struct dpu_hw_gc_lut *gc_lut)
++{
++	struct drm_color_lut *lut;
++	int i;
++	u32 val_even, val_odd;
++
++	lut = (struct drm_color_lut *)state->gamma_lut->data;
++
++	if (!lut)
++		return;
++
++	/* Pack 1024 10-bit entries in 512 32-bit registers */
++	for (i = 0; i < PGC_TBL_LEN; i++) {
++		val_even = drm_color_lut_extract(lut[i * 2].green, 10);
++		val_odd = drm_color_lut_extract(lut[i * 2 + 1].green, 10);
++		gc_lut->c0[i] = val_even | (val_odd << 16);
++		val_even = drm_color_lut_extract(lut[i * 2].blue, 10);
++		val_odd = drm_color_lut_extract(lut[i * 2 + 1].blue, 10);
++		gc_lut->c1[i] = val_even | (val_odd << 16);
++		val_even = drm_color_lut_extract(lut[i * 2].red, 10);
++		val_odd = drm_color_lut_extract(lut[i * 2 + 1].red, 10);
++		gc_lut->c2[i] = val_even | (val_odd << 16);
++	}
++
++	/* Disable 8-bit rounding mode */
++	gc_lut->flags = 0;
++}
++
+ static void _dpu_crtc_setup_cp_blocks(struct drm_crtc *crtc)
+ {
+ 	struct drm_crtc_state *state = crtc->state;
+ 	struct dpu_crtc_state *cstate = to_dpu_crtc_state(crtc->state);
+ 	struct dpu_crtc_mixer *mixer = cstate->mixers;
+ 	struct dpu_hw_pcc_cfg cfg;
++	struct dpu_hw_gc_lut *gc_lut;
+ 	struct dpu_hw_ctl *ctl;
+ 	struct dpu_hw_dspp *dspp;
+ 	int i;
+ 
+ 
++
+ 	if (!state->color_mgmt_changed && !drm_atomic_crtc_needs_modeset(state))
+ 		return;
+ 
+@@ -810,16 +1069,45 @@
+ 		ctl = mixer[i].lm_ctl;
+ 		dspp = mixer[i].hw_dspp;
+ 
+-		if (!dspp || !dspp->ops.setup_pcc)
++		if (!dspp)
+ 			continue;
+ 
+-		/* J716F_PCC_DEFAULT: 始终下发 PCC（无 CTM 时用内置白点校正矩阵） */
+-		_dpu_crtc_get_pcc_coeff(state, &cfg);
+-		dspp->ops.setup_pcc(dspp, &cfg);
+-
+-		/* stage config flush mask */
+-		ctl->ops.update_pending_flush_dspp(ctl,
+-			mixer[i].hw_dspp->idx, DPU_DSPP_PCC);
++		if (dspp->ops.setup_pcc) {
++			if (!state->ctm) {
++				_dpu_crtc_get_default_pcc_cfg(&cfg);
++				dspp->ops.setup_pcc(dspp, &cfg);
++			} else {
++				_dpu_crtc_get_pcc_coeff(state, &cfg);
++				dspp->ops.setup_pcc(dspp, &cfg);
++			}
++
++			ctl->ops.update_pending_flush_dspp(ctl,
++				mixer[i].hw_dspp->idx, DPU_DSPP_PCC);
++		}
++
++		if (0 && dspp->ops.setup_gc) {	/* J716F-GCOFF: GC LUT format
++						 * does not match this SoC revision and
++						 * corrupts the picture.  PCC only.
++						 */
++			if (!state->gamma_lut) {
++				gc_lut = kzalloc(sizeof(*gc_lut), GFP_KERNEL);
++				if (!gc_lut)
++					continue;
++				_dpu_crtc_get_default_gc_lut(gc_lut);
++				dspp->ops.setup_gc(dspp, gc_lut);
++				kfree(gc_lut);
++			} else {
++				gc_lut = kzalloc(sizeof(*gc_lut), GFP_KERNEL);
++				if (!gc_lut)
++					continue;
++				_dpu_crtc_get_gc_lut(state, gc_lut);
++				dspp->ops.setup_gc(dspp, gc_lut);
++				kfree(gc_lut);
++			}
++
++			ctl->ops.update_pending_flush_dspp(ctl,
++				mixer[i].hw_dspp->idx, DPU_DSPP_GC);
++		}
+ 	}
+ }
+ 
+@@ -1336,7 +1624,7 @@
+ 	else
+ 		topology.num_lm = 1;
+ 
+-	/* J716F_PCC_DEFAULT: DSPP 始终参与，保证 PCC 可用 */
++	/* J716F: always reserve DSPP so the default white-point PCC is usable */
+ 	topology.num_dspp = topology.num_lm;
+ 
+ 	return topology;
+@@ -1448,7 +1736,8 @@
+ 	bool needs_dirtyfb = dpu_crtc_needs_dirtyfb(crtc_state);
+ 
+ 	/* don't reallocate resources if only ACTIVE has beeen changed */
+-	if (crtc_state->mode_changed || crtc_state->connectors_changed) {
++	if (crtc_state->mode_changed || crtc_state->connectors_changed ||
++	    crtc_state->color_mgmt_changed) {
+ 		rc = dpu_crtc_assign_resources(crtc, crtc_state);
+ 		if (rc < 0)
+ 			return rc;
+@@ -1796,8 +2085,16 @@
+ 
+ 	drm_crtc_helper_add(crtc, &dpu_crtc_helper_funcs);
+ 
+-	if (dpu_kms->catalog->dspp_count)
+-		drm_crtc_enable_color_mgmt(crtc, 0, true, 0);
++	if (dpu_kms->catalog->dspp_count) {
++		const struct dpu_dspp_cfg *dspp = &dpu_kms->catalog->dspp[0];
++
++		if (dspp->sblk->gc.base) {
++			drm_mode_crtc_set_gamma_size(crtc, DPU_GAMMA_LUT_SIZE);
++			drm_crtc_enable_color_mgmt(crtc, 0, true, DPU_GAMMA_LUT_SIZE);
++		} else {
++			drm_crtc_enable_color_mgmt(crtc, 0, true, 0);
++		}
++	}
+ 
+ 	/* save user friendly CRTC name for later */
+ 	snprintf(dpu_crtc->name, DPU_CRTC_NAME_SIZE, "crtc%u", crtc->base.id);
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c	2026-11-11 23:22:35.254928140 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c	2026-11-29 18:36:52.015712270 +0800
+@@ -436,10 +436,17 @@
+ 		struct dpu_encoder_phys *phys_enc)
+ {
+ 	/**
+-	 * we do separate flush for each CTL and let
+-	 * CTL_START synchronize them
++	 * J716F: the two halves of the 2560x1600 dual-DSI command-mode panel
++	 * visibly tear at the seam (x=1280) and the slave link reports
++	 * MDP_FIFO_UNDERFLOW. Upstream flushes each CTL separately and relies
++	 * on CTL_START to synchronise them, which does not hold here: the
++	 * slave CTL is kicked off a few lines after the master.
++	 *
++	 * Force split flush (what the downstream SDE driver does for a
++	 * bonded command-mode panel) so both INTFs are flushed/started by a
++	 * single CTL transaction.
+ 	 */
+-	return false;
++	return phys_enc->split_role != ENC_ROLE_SOLO;
+ }
+ 
+ static void dpu_encoder_phys_cmd_enable_helper(
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/msm/disp/dpu1/dpu_formats.c	2026-11-12 08:41:04.284630315 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/msm/disp/dpu1/dpu_formats.c	2025-08-21 00:36:36.000000000 +0800
+@@ -1,4 +1,3 @@
+-/* J716F-2604: 10-bit masked (XR30/AR30 hidden so compositor picks 8-bit) */
+ // SPDX-License-Identifier: GPL-2.0-only
+ /* Copyright (c) 2015-2018, The Linux Foundation. All rights reserved.
+  */
+@@ -62,10 +61,10 @@
+ 		{DRM_FORMAT_ARGB8888, COLOR_FMT_RGBA8888_UBWC},
+ 		{DRM_FORMAT_XBGR8888, COLOR_FMT_RGBA8888_UBWC},
+ 		{DRM_FORMAT_XRGB8888, COLOR_FMT_RGBA8888_UBWC},
+-		/* J716F-2604: 10-bit masked: {DRM_FORMAT_ABGR2101010, COLOR_FMT_RGBA1010102_UBWC}, */
+-		/* J716F-2604: 10-bit masked: {DRM_FORMAT_ARGB2101010, COLOR_FMT_RGBA1010102_UBWC}, */
+-		/* J716F-2604: 10-bit masked: {DRM_FORMAT_XRGB2101010, COLOR_FMT_RGBA1010102_UBWC}, */
+-		/* J716F-2604: 10-bit masked: {DRM_FORMAT_XBGR2101010, COLOR_FMT_RGBA1010102_UBWC}, */
++		{DRM_FORMAT_ABGR2101010, COLOR_FMT_RGBA1010102_UBWC},
++		{DRM_FORMAT_ARGB2101010, COLOR_FMT_RGBA1010102_UBWC},
++		{DRM_FORMAT_XRGB2101010, COLOR_FMT_RGBA1010102_UBWC},
++		{DRM_FORMAT_XBGR2101010, COLOR_FMT_RGBA1010102_UBWC},
+ 		{DRM_FORMAT_BGR565, COLOR_FMT_RGB565_UBWC},
+ 	};
+ 	int color_fmt = -1;
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c	2026-11-12 08:41:04.284382815 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.c	2026-11-25 16:09:17.174224816 +0800
+@@ -1,4 +1,3 @@
+-/* J716F-2604: 10-bit masked (XR30/AR30 hidden so compositor picks 8-bit) */
+ // SPDX-License-Identifier: GPL-2.0-only
+ /* Copyright (c) 2015-2018, The Linux Foundation. All rights reserved.
+  * Copyright (c) 2022-2023, Qualcomm Innovation Center, Inc. All rights reserved.
+@@ -159,8 +158,8 @@
+ 	DRM_FORMAT_RGBX8888,
+ 	DRM_FORMAT_BGRX8888,
+ 	DRM_FORMAT_XBGR8888,
+-	/* J716F-2604: 10-bit masked: DRM_FORMAT_ARGB2101010, */
+-	/* J716F-2604: 10-bit masked: DRM_FORMAT_XRGB2101010, */
++	DRM_FORMAT_ARGB2101010,
++	DRM_FORMAT_XRGB2101010,
+ 	DRM_FORMAT_RGB888,
+ 	DRM_FORMAT_BGR888,
+ 	DRM_FORMAT_RGB565,
+@@ -189,8 +188,8 @@
+ 	DRM_FORMAT_RGBA8888,
+ 	DRM_FORMAT_BGRX8888,
+ 	DRM_FORMAT_BGRA8888,
+-	/* J716F-2604: 10-bit masked: DRM_FORMAT_ARGB2101010, */
+-	/* J716F-2604: 10-bit masked: DRM_FORMAT_XRGB2101010, */
++	DRM_FORMAT_ARGB2101010,
++	DRM_FORMAT_XRGB2101010,
+ 	DRM_FORMAT_XRGB8888,
+ 	DRM_FORMAT_XBGR8888,
+ 	DRM_FORMAT_RGBX8888,
+@@ -430,6 +429,8 @@
+ static const struct dpu_dspp_sub_blks sdm845_dspp_sblk = {
+ 	.pcc = {.name = "pcc", .base = 0x1700,
+ 		.len = 0x90, .version = 0x40000},
++	.gc = {.name = "gc", .base = 0x17c0,
++		.len = 0x40, .version = 0x10008},
+ };
+ 
+ /*************************************************************
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.h	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_catalog.h	2026-11-24 22:34:39.870971899 +0800
+@@ -110,6 +110,7 @@
+  */
+ enum {
+ 	DPU_DSPP_PCC = 0x1,
++	DPU_DSPP_GC,
+ 	DPU_DSPP_MAX
+ };
+ 
+@@ -401,6 +402,7 @@
+  */
+ struct dpu_dspp_sub_blks {
+ 	struct dpu_pp_blk pcc;
++	struct dpu_pp_blk gc;
+ };
+ 
+ struct dpu_pingpong_sub_blks {
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_ctl.c	2026-11-11 23:22:35.255052040 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_ctl.c	2026-11-24 22:34:39.872756699 +0800
+@@ -389,6 +389,9 @@
+ 	case DPU_DSPP_PCC:
+ 		ctx->pending_dspp_flush_mask[dspp - DSPP_0] |= BIT(4);
+ 		break;
++	case DPU_DSPP_GC:
++		ctx->pending_dspp_flush_mask[dspp - DSPP_0] |= BIT(5);
++		break;
+ 	default:
+ 		return;
+ 	}
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_dspp.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_dspp.c	2026-11-25 16:09:59.304404648 +0800
+@@ -24,6 +24,38 @@
+ #define PCC_BLUE_G_OFF 0x24
+ #define PCC_BLUE_B_OFF 0x30
+ 
++/*
++ * J716F_PCC_V4: kona (SM8250) declares PCC version 0x40000, whose register
++ * map differs completely from the sdm845 map used by dpu_setup_dspp_pcc().
++ * Offsets taken from the vendor downstream SDE
++ * (techpack/display/msm/sde/sde_hw_color_proc_common_v4.h):
++ * 11 coefficients, 0x0c bytes apart, block length 0x80.
++ */
++#define PCC_V4_C_OFF	0x04
++#define PCC_V4_R_OFF	0x10
++#define PCC_V4_G_OFF	0x1c
++#define PCC_V4_B_OFF	0x28
++#define PCC_V4_RG_OFF	0x34
++#define PCC_V4_RB_OFF	0x40
++#define PCC_V4_GB_OFF	0x4c
++#define PCC_V4_RGB_OFF	0x58
++#define PCC_V4_RR_OFF	0x64
++#define PCC_V4_GG_OFF	0x70
++#define PCC_V4_BB_OFF	0x7c
++#define PCC_V4_VERSION	0x00040000
++
++/* DSPP_GC */
++#define GC_EN BIT(0)
++#define GC_DIS 0
++#define GC_8B_ROUND_EN BIT(1)
++#define GC_LUT_SWAP_OFF 0x1c
++#define GC_C0_OFF 0x4
++#define GC_C1_OFF 0xc
++#define GC_C2_OFF 0x14
++#define GC_C0_INDEX_OFF 0x8
++#define GC_C1_INDEX_OFF 0x10
++#define GC_C2_INDEX_OFF 0x18
++
+ static void dpu_setup_dspp_pcc(struct dpu_hw_dspp *ctx,
+ 		struct dpu_hw_pcc_cfg *cfg)
+ {
+@@ -63,9 +95,96 @@
+ 	DPU_REG_WRITE(&ctx->hw, base, PCC_EN);
+ }
+ 
++
++static void dpu_setup_dspp_pcc_v4(struct dpu_hw_dspp *ctx,
++		struct dpu_hw_pcc_cfg *cfg)
++{
++	u32 base;
++
++	if (!ctx)
++		return;
++
++	base = ctx->cap->sblk->pcc.base;
++	if (!base)
++		return;
++
++	if (!cfg) {
++		DPU_REG_WRITE(&ctx->hw, base, PCC_DIS);
++		return;
++	}
++
++	/* Only a per-channel gain (white point) is wanted; offsets and cross
++	 * terms stay zero.
++	 */
++	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_C_OFF, 0);
++	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_R_OFF, 0);
++	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_G_OFF, 0);
++	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_B_OFF, 0);
++	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_RG_OFF, 0);
++	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_RB_OFF, 0);
++	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_GB_OFF, 0);
++	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_RGB_OFF, 0);
++	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_RR_OFF, cfg->r.r);
++	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_GG_OFF, cfg->g.g);
++	DPU_REG_WRITE(&ctx->hw, base + PCC_V4_BB_OFF, cfg->b.b);
++
++	DPU_REG_WRITE(&ctx->hw, base, PCC_EN);
++}
++
++static void dpu_setup_dspp_gc(struct dpu_hw_dspp *ctx,
++		struct dpu_hw_gc_lut *gc_lut)
++{
++	int i = 0;
++	u32 base, reg;
++
++	if (!ctx) {
++		DRM_ERROR("invalid ctx\n");
++		return;
++	}
++
++	base = ctx->cap->sblk->gc.base;
++
++	if (!base) {
++		DRM_ERROR("invalid ctx %pK gc base\n", ctx);
++		return;
++	}
++
++	if (!gc_lut) {
++		DRM_DEBUG_DRIVER("disable gc feature\n");
++		DPU_REG_WRITE(&ctx->hw, base, GC_DIS);
++		return;
++	}
++
++	DPU_REG_WRITE(&ctx->hw, base + GC_C0_INDEX_OFF, 0);
++	DPU_REG_WRITE(&ctx->hw, base + GC_C1_INDEX_OFF, 0);
++	DPU_REG_WRITE(&ctx->hw, base + GC_C2_INDEX_OFF, 0);
++
++	for (i = 0; i < PGC_TBL_LEN; i++) {
++		DPU_REG_WRITE(&ctx->hw, base + GC_C0_OFF, gc_lut->c0[i]);
++		DPU_REG_WRITE(&ctx->hw, base + GC_C1_OFF, gc_lut->c1[i]);
++		DPU_REG_WRITE(&ctx->hw, base + GC_C2_OFF, gc_lut->c2[i]);
++	}
++
++	DPU_REG_WRITE(&ctx->hw, base + GC_LUT_SWAP_OFF, BIT(0));
++
++	reg = GC_EN | ((gc_lut->flags & PGC_8B_ROUND) ? GC_8B_ROUND_EN : 0);
++	DPU_REG_WRITE(&ctx->hw, base, reg);
++
++	pr_info("J716F-GCREAD: base=0x%x wrote=0x%x read=0x%x c0[0]=0x%x c2[511]=0x%x\n",
++		base, reg,
++		DPU_REG_READ(&ctx->hw, base),
++		DPU_REG_READ(&ctx->hw, base + GC_C0_OFF),
++		DPU_REG_READ(&ctx->hw, base + GC_C2_OFF));
++}
++
+ static void _setup_dspp_ops(struct dpu_hw_dspp *c,
+ 		unsigned long features)
+ {
++	if (c->cap->sblk->pcc.version == PCC_V4_VERSION) {
++		pr_info("J716F_PCC_V4: using v4 PCC register map for dspp%d\n", c->idx);
++		c->ops.setup_pcc = dpu_setup_dspp_pcc_v4;
++	}
++
+ 	if (test_bit(DPU_DSPP_PCC, &features))
+ 		c->ops.setup_pcc = dpu_setup_dspp_pcc;
+ }
+@@ -98,6 +217,10 @@
+ 	c->idx = cfg->id;
+ 	c->cap = cfg;
+ 	_setup_dspp_ops(c, c->cap->features);
++	if (c->cap->sblk->gc.base)
++		c->ops.setup_gc = dpu_setup_dspp_gc;
++
++
+ 
+ 	return c;
+ }
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_dspp.h	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_dspp.h	2026-11-24 22:33:53.420834466 +0800
+@@ -32,6 +32,25 @@
+ 	struct dpu_hw_pcc_coeff g;
+ 	struct dpu_hw_pcc_coeff b;
+ };
++#define DPU_GAMMA_LUT_SIZE 1024
++#define PGC_TBL_LEN 512
++#define PGC_8B_ROUND BIT(0)
++
++/**
++ * struct dpu_hw_gc_lut - gc lut feature structure
++ * @flags: flags for the feature values can be:
++ *         - PGC_8B_ROUND
++ * @c0: color0 component lut
++ * @c1: color1 component lut
++ * @c2: color2 component lut
++ */
++struct dpu_hw_gc_lut {
++	__u64 flags;
++	__u32 c0[PGC_TBL_LEN];
++	__u32 c1[PGC_TBL_LEN];
++	__u32 c2[PGC_TBL_LEN];
++};
++
+ 
+ /**
+  * struct dpu_hw_dspp_ops - interface to the dspp hardware driver functions
+@@ -46,6 +65,13 @@
+ 	 */
+ 	void (*setup_pcc)(struct dpu_hw_dspp *ctx, struct dpu_hw_pcc_cfg *cfg);
+ 
++	/**
++	 * setup_gc - setup dspp gc
++	 * @ctx: Pointer to dspp context
++	 * @gc_lut: Pointer to lut content
++	 */
++	void (*setup_gc)(struct dpu_hw_dspp *ctx, struct dpu_hw_gc_lut *gc_lut);
++
+ };
+ 
+ /**
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/msm/dp/dp_aux.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/msm/dp/dp_aux.c	2026-11-24 21:01:20.119326380 +0800
+@@ -449,6 +449,7 @@
+ 
+ void msm_dp_aux_init(struct drm_dp_aux *msm_dp_aux)
+ {
++	pr_info("J716F-AUXINIT: msm_dp_aux_init\n");
+ 	struct msm_dp_aux_private *aux;
+ 
+ 	if (!msm_dp_aux) {
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/msm/dp/dp_catalog.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/msm/dp/dp_catalog.c	2026-11-25 13:46:36.902617336 +0800
+@@ -327,7 +327,11 @@
+ {
+ 	struct msm_dp_catalog_private *catalog = container_of(msm_dp_catalog,
+ 				struct msm_dp_catalog_private, msm_dp_catalog);
+-	u32 ln_0 = 0, ln_1 = 1, ln_2 = 2, ln_3 = 3; /* One-to-One mapping */
++	/* J716F-LANESWAPMAP: lane0 clock recovery never succeeds while
++	 * lane1 does, in both plug orientations.  Swap the logical->physical
++	 * mapping so logical lane0 drives the physical pair that works.
++	 */
++	u32 ln_0 = 1, ln_1 = 0, ln_2 = 2, ln_3 = 3;
+ 	u32 ln_mapping;
+ 
+ 	ln_mapping = ln_0 << LANE0_MAPPING_SHIFT;
+@@ -335,6 +339,8 @@
+ 	ln_mapping |= ln_2 << LANE2_MAPPING_SHIFT;
+ 	ln_mapping |= ln_3 << LANE3_MAPPING_SHIFT;
+ 
++	pr_info("J716F-LANESWAPMAP: mapping=0x%02x (ln=%u,%u,%u,%u)\n",
++		ln_mapping, ln_0, ln_1, ln_2, ln_3);
+ 	msm_dp_write_link(catalog, REG_DP_LOGICAL2PHYSICAL_LANE_MAPPING,
+ 			ln_mapping);
+ }
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/msm/dp/dp_ctrl.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/msm/dp/dp_ctrl.c	2026-11-25 13:44:50.535817277 +0800
+@@ -1282,6 +1282,14 @@
+ 
+ 	msm_dp_ctrl_config_ctrl(ctrl);
+ 
++	/* J716F-LANEORDER: the vendor DP driver programs the
++	 * logical->physical lane mapping before link training; mainline only
++	 * does it later in msm_dp_ctrl_configure_source_params() (after
++	 * training), so during training the mapping register still holds its
++	 * reset value and the lanes are not routed.
++	 */
++	msm_dp_catalog_ctrl_lane_mapping(ctrl->catalog);
++
+ 	link_info.num_lanes = ctrl->link->link_params.num_lanes;
+ 	link_info.rate = ctrl->link->link_params.rate;
+ 	link_info.capabilities = DP_LINK_CAP_ENHANCED_FRAMING;
+@@ -1304,6 +1312,11 @@
+ 
+ 	ret = msm_dp_ctrl_link_train_1(ctrl, training_step);
+ 	if (ret) {
++		u8 ls[6] = { 0 };
++		int n = drm_dp_dpcd_read(ctrl->aux, DP_LANE0_1_STATUS, ls, 6);
++
++		pr_info("J716F-LINKSTAT: n=%d 0x202=%02x 0x203=%02x 0x204=%02x 0x205=%02x 0x206=%02x 0x207=%02x\n",
++			n, ls[0], ls[1], ls[2], ls[3], ls[4], ls[5]);
+ 		DRM_ERROR("link training #1 failed. ret=%d\n", ret);
+ 		goto end;
+ 	}
+@@ -1354,12 +1367,15 @@
+ 
+ 	ctrl = container_of(msm_dp_ctrl, struct msm_dp_ctrl_private, msm_dp_ctrl);
+ 
++	pr_info("J716F-CORECLK: enable, num=%d already_on=%d\n",
++		ctrl->num_core_clks, ctrl->core_clks_on);
+ 	if (ctrl->core_clks_on) {
+-		drm_dbg_dp(ctrl->drm_dev, "core clks already enabled\n");
++		pr_info("J716F-CORECLK: already on\n");
+ 		return 0;
+ 	}
+ 
+ 	ret = clk_bulk_prepare_enable(ctrl->num_core_clks, ctrl->core_clks);
++	pr_info("J716F-CORECLK: bulk enable rc=%d\n", ret);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -1451,8 +1467,16 @@
+ 	ctrl->phy_opts.dp.link_rate = ctrl->link->link_params.rate / 100;
+ 	ctrl->phy_opts.dp.ssc = drm_dp_max_downspread(dpcd);
+ 
+-	phy_configure(phy, &ctrl->phy_opts);
+-	phy_power_on(phy);
++	pr_info("J716F-PHYON: lanes=%d rate=%d ssc=%d init=%d power=%d\n",
++		ctrl->phy_opts.dp.lanes, ctrl->phy_opts.dp.link_rate,
++		ctrl->phy_opts.dp.ssc, phy->init_count, phy->power_count);
++
++	pr_info("J716F-PHYON: phy_configure rc=%d\n", phy_configure(phy, &ctrl->phy_opts));
++	{
++		int __rc = phy_power_on(phy);
++		pr_info("J716F-PHYON: phy_power_on rc=%d init=%d power=%d\n",
++			__rc, phy->init_count, phy->power_count);
++	}
+ 
+ 	dev_pm_opp_set_rate(ctrl->dev, ctrl->link->link_params.rate * 1000);
+ 	ret = msm_dp_ctrl_link_clk_enable(&ctrl->msm_dp_ctrl);
+@@ -1541,6 +1565,7 @@
+ 
+ void msm_dp_ctrl_phy_init(struct msm_dp_ctrl *msm_dp_ctrl)
+ {
++	pr_info("J716F-CTRLPHY: msm_dp_ctrl_phy_init enter\n");
+ 	struct msm_dp_ctrl_private *ctrl;
+ 	struct phy *phy;
+ 
+@@ -1549,6 +1574,8 @@
+ 
+ 	msm_dp_catalog_ctrl_phy_reset(ctrl->catalog);
+ 	phy_init(phy);
++	pr_info("J716F-CTRLPHY: phy_init() done\n");
++
+ 
+ 	drm_dbg_dp(ctrl->drm_dev, "phy=%p init=%d power_on=%d\n",
+ 			phy, phy->init_count, phy->power_count);
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/msm/dp/dp_display.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/msm/dp/dp_display.c	2026-11-25 09:52:07.669292149 +0800
+@@ -23,6 +23,8 @@
+ #include "dp_reg.h"
+ #include "dp_link.h"
+ #include "dp_panel.h"
++#include <linux/i2c.h>
++#include <linux/usb/typec.h>
+ #include "dp_display.h"
+ #include "dp_drm.h"
+ #include "dp_audio.h"
+@@ -275,6 +277,7 @@
+ static int msm_dp_display_bind(struct device *dev, struct device *master,
+ 			   void *data)
+ {
++	pr_info("J716F-DPBIND: bind enter\n");
+ 	int rc = 0;
+ 	struct msm_dp_display_private *dp = dev_get_dp_display_private(dev);
+ 	struct msm_drm_private *priv = dev_get_drvdata(master);
+@@ -289,25 +292,27 @@
+ 	dp->aux->drm_dev = drm;
+ 	rc = msm_dp_aux_register(dp->aux);
+ 	if (rc) {
+-		DRM_ERROR("DRM DP AUX register failed\n");
++		DRM_ERROR("DRM DP AUX register failed, rc=%d\n", rc);
+ 		goto end;
+ 	}
+ 
+ 
+ 	rc = msm_dp_register_audio_driver(dev, dp->audio);
+ 	if (rc) {
+-		DRM_ERROR("Audio registration Dp failed\n");
++		DRM_ERROR("Audio registration Dp failed, rc=%d\n", rc);
+ 		goto end;
+ 	}
+ 
+ 	rc = msm_dp_hpd_event_thread_start(dp);
+ 	if (rc) {
+-		DRM_ERROR("Event thread create failed\n");
++		DRM_ERROR("Event thread create failed, rc=%d\n", rc);
+ 		goto end;
+ 	}
+ 
++	pr_info("J716F-DPBIND: bind OK\n");
+ 	return 0;
+ end:
++	pr_info("J716F-DPBIND: bind FAIL rc=%d\n", rc);
+ 	return rc;
+ }
+ 
+@@ -396,7 +401,10 @@
+ 	int rc = 0;
+ 	u8 dpcd[DP_RECEIVER_CAP_SIZE];
+ 
++	pr_info("J716F-HPDHIGH: enter\n");
+ 	rc = drm_dp_read_dpcd_caps(dp->aux, dpcd);
++	pr_info("J716F-HPDHIGH: read_dpcd_caps rc=%d dpcd[0]=%02x%02x rev=%02x lanes=%02x\n",
++		rc, dpcd[0], dpcd[1], dpcd[2], dpcd[4]);
+ 	if (rc)
+ 		goto end;
+ 
+@@ -1207,6 +1215,7 @@
+ 	struct platform_device *pdev = dp->msm_dp_display.pdev;
+ 
+ 	dp->irq = platform_get_irq(pdev, 0);
++	dev_info(&pdev->dev, "J716F-DP-DEBUG: irq=%d\n", dp->irq);
+ 	if (dp->irq < 0) {
+ 		DRM_ERROR("failed to get irq\n");
+ 		return dp->irq;
+@@ -1306,6 +1315,7 @@
+ 		return -ENODEV;
+ 	}
+ 
++	dev_info(&pdev->dev, "J716F-DP-DEBUG: probe enter\n");
+ 	dp = devm_kzalloc(&pdev->dev, sizeof(*dp), GFP_KERNEL);
+ 	if (!dp)
+ 		return -ENOMEM;
+@@ -1322,6 +1332,7 @@
+ 		(dp->msm_dp_display.connector_type == DRM_MODE_CONNECTOR_eDP);
+ 
+ 	rc = msm_dp_init_sub_modules(dp);
++	dev_info(&pdev->dev, "J716F-DP-DEBUG: init_sub_modules rc=%d\n", rc);
+ 	if (rc) {
+ 		DRM_ERROR("init sub module failed\n");
+ 		return -EPROBE_DEFER;
+@@ -1337,6 +1348,7 @@
+ 
+ 	init_completion(&dp->audio_comp);
+ 
++	dev_info(&pdev->dev, "J716F-DP-DEBUG: probe OK\n");
+ 	platform_set_drvdata(pdev, &dp->msm_dp_display);
+ 
+ 	rc = devm_pm_runtime_enable(&pdev->dev);
+@@ -1717,7 +1729,64 @@
+ 	mutex_unlock(&dp->event_mutex);
+ }
+ 
++static void __msm_dp_bridge_hpd_notify(struct drm_bridge *bridge,
++				      enum drm_connector_status status);
++
++/* J716F-SBU: route SBU1/2 to the DP AUX pins right before the DP core
++ * starts talking AUX.  The FSA4480 only answers raw i2c transfers, SMBus
++ * reads hang on this board, so use i2c_transfer directly.
++ */
++extern int j716f_typec_orientation(void);
++
++static void j716f_sbu_to_dp(void)
++{
++	u8 sel;
++	u8 seq[3][2];
++	struct i2c_adapter *adap;
++	int i;
++
++	/* Follow the cable orientation: the FSA4480 has to route the SBU pair
++	 * that actually carries AUX.
++	 */
++	sel = (j716f_typec_orientation() == TYPEC_ORIENTATION_REVERSE) ?
++	      0x60 : 0x00;
++
++	seq[0][0] = 0x04; seq[0][1] = 0x98;	/* disable SBU */
++	seq[1][0] = 0x05; seq[1][1] = sel;	/* select orientation */
++	seq[2][0] = 0x04; seq[2][1] = 0xe0;	/* enable device + SBU */
++
++	pr_info("J716F-SBU: orientation sel=0x%02x\n", sel);
++
++	adap = i2c_get_adapter(15);
++	if (!adap)
++		return;
++
++	for (i = 0; i < ARRAY_SIZE(seq); i++) {
++		u8 buf[2] = { seq[i][0], seq[i][1] };
++		struct i2c_msg msg = {
++			.addr = 0x43,
++			.flags = 0,
++			.len = 2,
++			.buf = buf,
++		};
++
++		i2c_transfer(adap, &msg, 1);
++	}
++
++	i2c_put_adapter(adap);
++}
++
+ void msm_dp_bridge_hpd_notify(struct drm_bridge *bridge,
++			       enum drm_connector_status status)
++{
++	pr_info("J716F-BRIDGE-HPD: status=%d\n", status);
++
++	if (status == connector_status_connected)
++		j716f_sbu_to_dp();
++	__msm_dp_bridge_hpd_notify(bridge, status);
++}
++
++static void __msm_dp_bridge_hpd_notify(struct drm_bridge *bridge,
+ 			  enum drm_connector_status status)
+ {
+ 	struct msm_dp_bridge *msm_dp_bridge = to_dp_bridge(bridge);
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/msm/dp/dp_panel.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/msm/dp/dp_panel.c	2026-11-25 08:51:37.314591782 +0800
+@@ -67,6 +67,10 @@
+ 	link_info->rate = drm_dp_max_link_rate(dpcd);
+ 	link_info->num_lanes = drm_dp_max_lane_count(dpcd);
+ 
++	/* J716F-RATECAP: HBR3 is unstable over this board's routing */
++	if (link_info->rate > 540000)
++		link_info->rate = 540000;
++
+ 	/* Limit data lanes from data-lanes of endpoint property of dtsi */
+ 	if (link_info->num_lanes > msm_dp_panel->max_dp_lanes)
+ 		link_info->num_lanes = msm_dp_panel->max_dp_lanes;
+--- /opt/j716f/linux-6.15.11/drivers/gpu/drm/msm/msm_drv.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/gpu/drm/msm/msm_drv.c	2026-11-24 16:48:52.142566500 +0800
+@@ -1047,6 +1047,7 @@
+ 
+ static int msm_drm_bind(struct device *dev)
+ {
++	pr_info("J716F-MSMDRM: msm_drm_bind enter\n");
+ 	return msm_drm_init(dev, &msm_driver);
+ }
+ 
+--- /opt/j716f/linux-6.15.11/drivers/media/i2c/s5k4h7.c	2026-11-11 23:22:35.278037140 +0800
++++ /opt/kbuild-clean/drivers/media/i2c/s5k4h7.c	2026-11-24 16:07:08.513429817 +0800
+@@ -293,15 +293,23 @@
+ {
+ 	struct i2c_client *client = v4l2_get_subdevdata(&sensor->sd);
+ 	u32 val;
+-	int ret;
++	int ret, i;
+ 
+ 	if (device_property_read_bool(&client->dev, "skip-id-check")) {
+ 		dev_info(&client->dev, "s5k4h7: chip-ID check skipped (DT)\n");
+ 		return 0;
+ 	}
+ 
+-	ret = s5k4h7_read_reg(sensor, S5K4H7_REG_CHIP_ID,
+-			     S5K4H7_REG_VALUE_16BIT, &val);
++	/* The first CCI transaction after power-up can race with the
++	 * controller's runtime resume on this board; retry a few times.
++	 */
++	for (i = 0; i < 5; i++) {
++		ret = s5k4h7_read_reg(sensor, S5K4H7_REG_CHIP_ID,
++				      S5K4H7_REG_VALUE_16BIT, &val);
++		if (!ret)
++			break;
++		usleep_range(20000, 21000);
++	}
+ 	if (ret) {
+ 		dev_err(&client->dev, "failed to read chip id: %d\n", ret);
+ 		return ret;
+--- /opt/j716f/linux-6.15.11/drivers/media/platform/qcom/venus/core.h	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/media/platform/qcom/venus/core.h	2026-11-26 22:10:40.086670343 +0800
+@@ -477,6 +477,11 @@
+ 	wait_queue_head_t reconf_wait;
+ 	unsigned int subscriptions;
+ 	int buf_count;
++	/* J716F: device address of the most recent input buffer, used
++	 * as the EOS empty-buffer address (IRIS2 firmware cannot
++	 * resolve a dummy address).
++	 */
++	u32 last_in_devaddr;
+ 	struct venus_ts_metadata tss[VIDEO_MAX_FRAME];
+ 	unsigned long payloads[VIDEO_MAX_FRAME];
+ 	u64 fps;
+--- /opt/j716f/linux-6.15.11/drivers/media/platform/qcom/venus/helpers.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/media/platform/qcom/venus/helpers.c	2026-11-26 22:10:40.087748243 +0800
+@@ -506,6 +506,12 @@
+ 	memset(&fdata, 0, sizeof(fdata));
+ 	fdata.alloc_len = buf->size;
+ 	fdata.device_addr = buf->dma_addr;
++
++	/* J716F: remember the newest input buffer address so that the
++	 * EOS empty-buffer carries a real, mapped address.
++	 */
++	if (type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE)
++		inst->last_in_devaddr = buf->dma_addr;
+ 	fdata.timestamp = vb->timestamp;
+ 	do_div(fdata.timestamp, NSEC_PER_USEC);
+ 	fdata.flags = 0;
+--- /opt/j716f/linux-6.15.11/drivers/media/platform/qcom/venus/vdec.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/media/platform/qcom/venus/vdec.c	2026-11-26 22:11:18.889128135 +0800
+@@ -569,7 +569,21 @@
+ 
+ 		fdata.buffer_type = HFI_BUFFER_INPUT;
+ 		fdata.flags |= HFI_BUFFERFLAG_EOS;
+-		if (IS_V6(inst->core) && is_fw_rev_or_older(inst->core, 1, 0, 87))
++		/*
++		 * J716F: IRIS2 (SM8250) firmware cannot resolve a dummy EOS
++		 * address.  The upstream quirk only covers firmware <= 1.0.87,
++		 * but the Lenovo 1.0.93 build crashes the firmware on
++		 * 0xdeadb000 (SFR Exception IP=0x3bcd4 cause=0x6), so use the
++		 * NULL address unconditionally on IRIS2.
++		 *
++		 * KNOWN ISSUE: with the NULL address the firmware decodes every
++		 * frame but never marks the last capture buffer with the HFI EOS
++		 * flag, so V4L2_DEC_CMD_STOP never completes.  A duplicated real
++		 * address makes the firmware fault instead, so the EOS handshake
++		 * still needs a proper fix.
++		 */
++		if (IS_IRIS2(inst->core) || IS_IRIS2_1(inst->core) ||
++		    (IS_V6(inst->core) && is_fw_rev_or_older(inst->core, 1, 0, 87)))
+ 			fdata.device_addr = 0;
+ 		else
+ 			fdata.device_addr = 0xdeadb000;
+--- /opt/j716f/linux-6.15.11/drivers/phy/qualcomm/phy-qcom-qmp-combo.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/phy/qualcomm/phy-qcom-qmp-combo.c	2026-11-25 13:52:18.925277430 +0800
+@@ -19,6 +19,7 @@
+ #include <linux/reset.h>
+ #include <linux/slab.h>
+ #include <linux/usb/typec.h>
++#include <linux/usb/typec_dp.h>
+ #include <linux/usb/typec_mux.h>
+ 
+ #include <drm/bridge/aux-bridge.h>
+@@ -1656,6 +1657,15 @@
+ 
+ };
+ 
++/* J716F: expose the Type-C cable orientation to the DP driver */
++static struct qmp_combo *j716f_combo;
++
++enum qmpphy_mode {
++	QMPPHY_MODE_USB3_ONLY,
++	QMPPHY_MODE_USB3DP,
++	QMPPHY_MODE_DP_ONLY,
++};
++
+ struct qmp_combo {
+ 	struct device *dev;
+ 
+@@ -1701,8 +1711,20 @@
+ 
+ 	struct typec_switch_dev *sw;
+ 	enum typec_orientation orientation;
++
++	struct typec_mux_dev *mux;
++	enum qmpphy_mode qmpphy_mode;
++	bool dp_powered_on;
+ };
+ 
++int j716f_typec_orientation(void)
++{
++	if (!j716f_combo)
++		return -1;
++	return j716f_combo->orientation;
++}
++EXPORT_SYMBOL_GPL(j716f_typec_orientation);
++
+ static void qmp_v3_dp_aux_init(struct qmp_combo *qmp);
+ static void qmp_v3_configure_dp_tx(struct qmp_combo *qmp);
+ static int qmp_v3_configure_dp_phy(struct qmp_combo *qmp);
+@@ -2517,6 +2539,7 @@
+ 			10000))
+ 		return -ETIMEDOUT;
+ 
++
+ 	writel(0x18, qmp->dp_dp_phy + QSERDES_DP_PHY_CFG);
+ 	udelay(2000);
+ 	writel(0x19, qmp->dp_dp_phy + QSERDES_DP_PHY_CFG);
+@@ -2696,6 +2719,21 @@
+ 	writel(drvr1_en, qmp->dp_tx2 + cfg->regs[QPHY_TX_HIGHZ_DRVR_EN]);
+ 	writel(bias1_en, qmp->dp_tx2 + cfg->regs[QPHY_TX_TRANSCEIVER_BIAS_EN]);
+ 
++	/* J716F-SPARE0: the vendor DP driver tells the combo PHY the number of
++	 * DP lanes and the plug orientation through DP_PHY_SPARE0.  mainline
++	 * never writes it; on the SM8250 combo PHY (DP lanes shared with USB3)
++	 * the lane routing is then left unconfigured.
++	 * Format (vendor phy_lane_cfg): bits[3:0] lane count,
++	 * bits[7:4] orientation (1 normal, 2 flipped).
++	 */
++	{
++		u32 spare = (dp_opts->lanes & 0xf) | (reverse ? 0x20 : 0x10);
++
++		writel(spare, qmp->dp_dp_phy + QSERDES_V4_DP_PHY_SPARE0);
++		pr_info("J716F-SPARE0: lanes=%u reverse=%d -> 0x%02x\n",
++			dp_opts->lanes, reverse, spare);
++	}
++
+ 	writel(0x18, qmp->dp_dp_phy + QSERDES_DP_PHY_CFG);
+ 	udelay(2000);
+ 	writel(0x19, qmp->dp_dp_phy + QSERDES_DP_PHY_CFG);
+@@ -2739,6 +2777,10 @@
+ 
+ static int qmp_combo_dp_configure(struct phy *phy, union phy_configure_opts *opts)
+ {
++	if (opts->dp.set_voltages)
++		pr_info("J716F-VPX: v=%u p=%u lane0 (lanes=%u rate=%u)\n",
++			opts->dp.voltage[0], opts->dp.pre[0],
++			opts->dp.lanes, opts->dp.link_rate);
+ 	const struct phy_configure_opts_dp *dp_opts = &opts->dp;
+ 	struct qmp_combo *qmp = phy_get_drvdata(phy);
+ 	const struct qmp_phy_cfg *cfg = qmp->cfg;
+@@ -2902,6 +2944,8 @@
+ 
+ 	mutex_lock(&qmp->phy_mutex);
+ 
++	qmp->dp_powered_on = true;
++
+ 	qmp_combo_dp_serdes_init(qmp);
+ 
+ 	qmp_configure_lane(qmp->dev, tx, cfg->dp_tx_tbl, cfg->dp_tx_tbl_num, 1);
+@@ -2911,7 +2955,14 @@
+ 	cfg->configure_dp_tx(qmp);
+ 
+ 	/* Configure link rate, swing, etc. */
+-	cfg->configure_dp_phy(qmp);
++	{
++		int __ret = cfg->configure_dp_phy(qmp);
++		u32 __st = readl(qmp->dp_serdes + cfg->regs[QPHY_COM_C_READY_STATUS]);
++
++		pr_info("J716F-DPPHY: configure_dp_phy rc=%d ready_st=0x%x orient=%d mode=%d lanes=%u rate=%u\n",
++			__ret, __st, qmp->orientation, qmp->qmpphy_mode,
++			qmp->dp_opts.lanes, qmp->dp_opts.link_rate);
++	}
+ 
+ 	mutex_unlock(&qmp->phy_mutex);
+ 
+@@ -2927,6 +2978,8 @@
+ 	/* Assert DP PHY power down */
+ 	writel(DP_PHY_PD_CTL_PSR_PWRDN, qmp->dp_dp_phy + QSERDES_DP_PHY_PD_CTL);
+ 
++	qmp->dp_powered_on = false;
++
+ 	mutex_unlock(&qmp->phy_mutex);
+ 
+ 	return 0;
+@@ -3549,17 +3602,107 @@
+ 	return 0;
+ }
+ 
+-static void qmp_combo_typec_unregister(void *data)
++static int qmp_combo_typec_mux_set(struct typec_mux_dev *mux, struct typec_mux_state *state)
++{
++	struct qmp_combo *qmp = typec_mux_get_drvdata(mux);
++	const struct qmp_phy_cfg *cfg = qmp->cfg;
++	enum qmpphy_mode new_mode;
++	unsigned int svid;
++
++	mutex_lock(&qmp->phy_mutex);
++
++	if (state->alt)
++		svid = state->alt->svid;
++	else
++		svid = 0;
++
++	pr_info("J716F-MUX-IN: state_mode=%lu svid=0x%x (C=%d D=%d E=%d F=%d modal_base=%d)\n",
++		state->mode, svid,
++		TYPEC_DP_STATE_C, TYPEC_DP_STATE_D,
++		TYPEC_DP_STATE_E, TYPEC_DP_STATE_F,
++		TYPEC_STATE_MODAL);
++
++	if (svid == USB_TYPEC_DP_SID) {
++		switch (state->mode) {
++		/* DP Only */
++		case TYPEC_DP_STATE_C:
++		case TYPEC_DP_STATE_E:
++			new_mode = QMPPHY_MODE_DP_ONLY;
++			break;
++
++		/* DP + USB */
++		case TYPEC_DP_STATE_D:
++		case TYPEC_DP_STATE_F:
++			new_mode = QMPPHY_MODE_USB3DP;
++			break;
++
++		default:
++			/* J716F-MUX-STICKY: states like 0x101 are transient
++			 * notifications (cable/plug), not DP modal states.  Do
++			 * not fall back to USB3DP - keep the current mode so a
++			 * DP_ONLY configuration survives.
++			 */
++			pr_info("J716F-MUX-STICKY: ignore state %lu (keep mode %d)\n",
++				state->mode, qmp->qmpphy_mode);
++			mutex_unlock(&qmp->phy_mutex);
++			return 0;
++		}
++	} else {
++		new_mode = QMPPHY_MODE_USB3_ONLY;
++	}
++
++	if (new_mode == qmp->qmpphy_mode) {
++		dev_dbg(qmp->dev, "typec_mux_set: same qmpphy mode, bail out\n");
++		mutex_unlock(&qmp->phy_mutex);
++		return 0;
++	}
++
++	if (qmp->qmpphy_mode != QMPPHY_MODE_USB3_ONLY && qmp->dp_powered_on) {
++		dev_dbg(qmp->dev, "typec_mux_set: DP PHY still in use, delaying switch\n");
++		mutex_unlock(&qmp->phy_mutex);
++		return 0;
++	}
++
++	dev_dbg(qmp->dev, "typec_mux_set: switch %d -> %d\n", qmp->qmpphy_mode, new_mode);
++	pr_info("J716F-MUX: qmpphy mode %d -> %d\n", qmp->qmpphy_mode, new_mode);
++
++	/* J716F-MUX-SAFE: do not power-cycle USB and do not re-init the common
++	 * block here - both drop the link / reset the DP AUX block on this
++	 * board.  Only refresh the AUX configuration when DP is involved.
++	 */
++	qmp->qmpphy_mode = new_mode;
++
++	if (qmp->init_count &&
++	    (new_mode == QMPPHY_MODE_DP_ONLY || new_mode == QMPPHY_MODE_USB3DP) &&
++	    qmp->dp_init_count) {
++		cfg->dp_aux_init(qmp);
++		pr_info("J716F-MUX-SAFE: dp_aux_init refreshed for mode %d\n", new_mode);
++	}
++
++	mutex_unlock(&qmp->phy_mutex);
++	return 0;
++}
++
++static void qmp_combo_typec_switch_unregister(void *data)
+ {
+ 	struct qmp_combo *qmp = data;
+ 
+ 	typec_switch_unregister(qmp->sw);
+ }
+ 
+-static int qmp_combo_typec_switch_register(struct qmp_combo *qmp)
++static void qmp_combo_typec_mux_unregister(void *data)
++{
++	struct qmp_combo *qmp = data;
++
++	typec_mux_unregister(qmp->mux);
++}
++
++static int qmp_combo_typec_register(struct qmp_combo *qmp)
+ {
+ 	struct typec_switch_desc sw_desc = {};
++	struct typec_mux_desc mux_desc = {};
+ 	struct device *dev = qmp->dev;
++	int ret;
+ 
+ 	sw_desc.drvdata = qmp;
+ 	sw_desc.fwnode = dev->fwnode;
+@@ -3570,10 +3713,23 @@
+ 		return PTR_ERR(qmp->sw);
+ 	}
+ 
+-	return devm_add_action_or_reset(dev, qmp_combo_typec_unregister, qmp);
++	ret = devm_add_action_or_reset(dev, qmp_combo_typec_switch_unregister, qmp);
++	if (ret)
++		return ret;
++
++	mux_desc.drvdata = qmp;
++	mux_desc.fwnode = dev->fwnode;
++	mux_desc.set = qmp_combo_typec_mux_set;
++	qmp->mux = typec_mux_register(dev, &mux_desc);
++	if (IS_ERR(qmp->mux)) {
++		dev_err(dev, "Unable to register typec mux: %pe\n", qmp->mux);
++		return PTR_ERR(qmp->mux);
++	}
++
++	return devm_add_action_or_reset(dev, qmp_combo_typec_mux_unregister, qmp);
+ }
+ #else
+-static int qmp_combo_typec_switch_register(struct qmp_combo *qmp)
++static int qmp_combo_typec_register(struct qmp_combo *qmp)
+ {
+ 	return 0;
+ }
+@@ -3806,7 +3962,11 @@
+ 	if (ret)
+ 		goto err_node_put;
+ 
+-	ret = qmp_combo_typec_switch_register(qmp);
++	qmp->qmpphy_mode = QMPPHY_MODE_USB3DP;
++
++	j716f_combo = qmp;
++
++	ret = qmp_combo_typec_register(qmp);
+ 	if (ret)
+ 		goto err_node_put;
+ 
+--- /opt/j716f/linux-6.15.11/drivers/power/supply/Makefile	2026-11-12 08:48:51.642868083 +0800
++++ /opt/kbuild-clean/drivers/power/supply/Makefile	2026-11-24 15:48:52.880576953 +0800
+@@ -118,5 +118,5 @@
+ obj-$(CONFIG_CHARGER_SURFACE)	+= surface_charger.o
+ obj-$(CONFIG_BATTERY_UG3105)	+= ug3105_battery.o
+ obj-$(CONFIG_CHARGER_QCOM_SMB2)	+= qcom_pmi8998_charger.o
+-obj-$(CONFIG_CHARGER_QCOM_SMB5)	+= qcom_pm8150b_charger.o
+ obj-$(CONFIG_FUEL_GAUGE_MM8013)	+= mm8013.o
++obj-$(CONFIG_CHARGER_QCOM_SMB5)	+= qcom_pm8150b_charger.o
+--- /opt/j716f/linux-6.15.11/drivers/power/supply/qcom_pm8150b_charger.c	2026-11-12 08:42:42.840856754 +0800
++++ /opt/kbuild-clean/drivers/power/supply/qcom_pm8150b_charger.c	2026-11-25 10:22:02.090687422 +0800
+@@ -97,6 +97,8 @@
+ #define P_PATH_POWER_PATH_MASK				GENMASK(2, 1)
+ #define P_PATH_VALID_INPUT_POWER_SOURCE_STS_BIT		BIT(0)
+ 
++#define OTG_CURRENT_LIMIT_CFG			0x152
++#define OTG_CURRENT_LIMIT_MASK			GENMASK(2, 0)
+ #define OTG_CFG					0x153
+ #define OTG_RESERVED_BIT			BIT(7)
+ #define FAST_ROLE_SWAP_START_OPTION_BIT		BIT(6)
+@@ -295,6 +297,7 @@
+  * @chg_psy:		Charger power supply instance
+  */
+ struct smb5_chip {
++	int apsd_retries;	/* J716F: bound APSD re-runs */
+ 	struct device *dev;
+ 	const char *name;
+ 	unsigned int base;
+@@ -362,7 +365,10 @@
+ 		return rc;
+ 	}
+ 	if (!(apsd_stat & APSD_DTC_STATUS_DONE_BIT)) {
+-		dev_err(chip->dev, "Apsd not ready");
++		/* J716F: don't spam the console, APSD may never complete on
++		 * some Type-C partners; the caller retries with backoff.
++		 */
++		dev_dbg(chip->dev, "Apsd not ready\n");
+ 		return -EAGAIN;
+ 	}
+ 
+@@ -494,8 +500,10 @@
+ 	chip = container_of(work, struct smb5_chip, status_change_work.work);
+ 
+ 	smb5_get_prop_usb_online(chip, &usb_online);
+-	if (!usb_online)
++	if (!usb_online) {
++		chip->apsd_retries = 0;
+ 		return;
++	}
+ 
+ 	/*
+ 	 * Prefer the PD contract from TCPM when present: the SMB5 APSD block
+@@ -544,14 +552,31 @@
+ 	}
+ 
+ 	if (rc < 0) {
+-		rc = regmap_update_bits(chip->regmap, chip->base + CMD_APSD,
+-					APSD_RERUN_BIT, APSD_RERUN_BIT);
+-		schedule_delayed_work(&chip->status_change_work,
+-				      msecs_to_jiffies(1000));
+-		dev_dbg(chip->dev, "get charger type failed, rerun apsd\n");
++		/*
++		 * J716F: never re-run APSD forever.  Each re-run restarts the
++		 * BC1.2 detection and toggles the input current limit, which
++		 * browns out the PMIC rail shared with the WiFi module.
++		 * Give up after a few tries and fall back to a safe SDP limit.
++		 */
++		if (chip->apsd_retries++ < 3) {
++			regmap_update_bits(chip->regmap, chip->base + CMD_APSD,
++					   APSD_RERUN_BIT, APSD_RERUN_BIT);
++			schedule_delayed_work(&chip->status_change_work,
++					      msecs_to_jiffies(1000));
++			dev_dbg(chip->dev, "apsd not ready, retry %d\n",
++				chip->apsd_retries);
++			return;
++		}
++
++		dev_info(chip->dev, "apsd gave up after %d tries, using SDP limit\n",
++			 chip->apsd_retries);
++		smb5_set_current_limit(chip, SDP_CURRENT_UA);
++		power_supply_changed(chip->chg_psy);
+ 		return;
+ 	}
+ 
++	chip->apsd_retries = 0;
++
+ 	switch (charger_type) {
+ 	case POWER_SUPPLY_USB_TYPE_CDP:
+ 		current_ua = CDP_CURRENT_UA;
+@@ -1019,7 +1044,31 @@
+ 	/* Initialise charger state */
+ 	schedule_delayed_work(&chip->status_change_work, 0);
+ 
++	/* J716F-OTG: Android sets the OTG current limit to 2 A through
++	 * "qcom,otg-cl-ua"; the mainline qcom_usb_vbus regulator implements
++	 * the same selector at base + 0x52 (= 0x1152).  The default 500 mA is
++	 * not enough for a USB-C hub with a DP->HDMI converter: VBUS sags and
++	 * the hub drops off the bus.  Values: 0=500mA, 1=1A, 2=1.5A, 3=2A,
++	 * 4=2.5A, 5=3A.
++	 */
++	{
++		unsigned int old_lim = 0, new_lim = 0;
++		int rrc;
++
++		rrc = regmap_read(chip->regmap,
++				  chip->base + OTG_CURRENT_LIMIT_CFG, &old_lim);
++		regmap_update_bits(chip->regmap,
++				   chip->base + OTG_CURRENT_LIMIT_CFG,
++				   OTG_CURRENT_LIMIT_MASK, 5);
++		regmap_read(chip->regmap,
++			    chip->base + OTG_CURRENT_LIMIT_CFG, &new_lim);
++		dev_info(chip->dev,
++			 "J716F-OTG: otg current limit rc=%d 0x%02x -> 0x%02x (3A, max)\n",
++			 rrc, old_lim, new_lim);
++	}
++
+ 	return 0;
++
+ }
+ 
+ static const struct of_device_id smb5_match_id_table[] = {
+--- /opt/j716f/linux-6.15.11/drivers/soc/qcom/Kconfig	2026-11-11 23:22:35.261795840 +0800
++++ /opt/kbuild-clean/drivers/soc/qcom/Kconfig	2026-11-29 23:16:04.582395306 +0800
+@@ -35,6 +35,7 @@
+ 	  driver is also used to manage the common aspects of multiple Serial
+ 	  Engines present in the QUP.
+ 
++
+ config QCOM_GSBI
+ 	tristate "QCOM General Serial Bus Interface"
+ 	depends on ARCH_QCOM || COMPILE_TEST
+--- /opt/j716f/linux-6.15.11/drivers/soc/qcom/rpmh-internal.h	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/soc/qcom/rpmh-internal.h	2026-11-28 21:53:21.352256487 +0800
+@@ -8,6 +8,8 @@
+ #define __RPM_INTERNAL_H__
+ 
+ #include <linux/bitmap.h>
++#include <linux/completion.h>
++#include <linux/refcount.h>
+ #include <linux/wait.h>
+ #include <soc/qcom/tcs.h>
+ 
+@@ -59,14 +61,19 @@
+  * @cmd: the payload that will be part of the @msg
+  * @completion: triggered when request is done
+  * @dev: the device making the request
+- * @needs_free: check to free dynamically allocated request object
++ * @refcnt: 请求的引用计数
++ *   - 初始引用属于分配者
++ *   - 发送成功后控制器持有一份，由 rpmh_tx_done() 释放
++ *   - 归零才 kfree，避免"超时后释放、硬件稍后回调写已释放内存"
++ *
++ * 设计来源：J716F 社区树 phase-m12（rpmh-uaf-fix）。
+  */
+ struct rpmh_request {
+ 	struct tcs_request msg;
+ 	struct tcs_cmd cmd[MAX_RPMH_PAYLOAD];
+-	struct completion *completion;
++	struct completion completion;
+ 	const struct device *dev;
+-	bool needs_free;
++	refcount_t refcnt;
+ };
+ 
+ /**
+--- /opt/j716f/linux-6.15.11/drivers/soc/qcom/rpmh.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/soc/qcom/rpmh.c	2026-11-29 23:16:04.589069199 +0800
+@@ -22,22 +22,52 @@
+ 
+ #include "rpmh-internal.h"
+ 
+-#define RPMH_TIMEOUT_MS			msecs_to_jiffies(10000)
++/*
++ * J716F: 上游 10 秒超时正好等于看门狗阈值，RSC 不响应时会被判
++ * hard LOCKUP 直接 panic。降到 2 秒，让投票快速失败返回。
++ */
++#define RPMH_TIMEOUT_MS			msecs_to_jiffies(2000)
++
++static int __fill_rpmh_msg(struct rpmh_request *req, enum rpmh_state state,
++			   const struct tcs_cmd *cmd, u32 n);
++
++static void rpmh_put_req(struct rpmh_request *rpm_msg)
++{
++	if (refcount_dec_and_test(&rpm_msg->refcnt))
++		kfree(rpm_msg);
++}
++
++/**
++ * rpmh_alloc_req() - 分配一个请求，引用计数置 1（属于调用者）
++ *
++ * 设计来源：J716F 社区树 phase-m12。
++ */
++static struct rpmh_request *rpmh_alloc_req(const struct device *dev,
++					   enum rpmh_state state,
++					   const struct tcs_cmd *cmd, u32 n,
++					   bool wait_for_compl)
++{
++	struct rpmh_request *rpm_msg;
++	int ret;
+ 
+-#define DEFINE_RPMH_MSG_ONSTACK(device, s, q, name)	\
+-	struct rpmh_request name = {			\
+-		.msg = {				\
+-			.state = s,			\
+-			.cmds = name.cmd,		\
+-			.num_cmds = 0,			\
+-			.wait_for_compl = true,		\
+-		},					\
+-		.cmd = { { 0 } },			\
+-		.completion = q,			\
+-		.dev = device,				\
+-		.needs_free = false,				\
++	rpm_msg = kzalloc(sizeof(*rpm_msg), GFP_ATOMIC);
++	if (!rpm_msg)
++		return ERR_PTR(-ENOMEM);
++
++	ret = __fill_rpmh_msg(rpm_msg, state, cmd, n);
++	if (ret) {
++		kfree(rpm_msg);
++		return ERR_PTR(ret);
+ 	}
+ 
++	rpm_msg->msg.wait_for_compl = wait_for_compl;
++	rpm_msg->dev = dev;
++	init_completion(&rpm_msg->completion);
++	refcount_set(&rpm_msg->refcnt, 1);
++
++	return rpm_msg;
++}
++
+ #define ctrlr_to_drv(ctrlr) container_of(ctrlr, struct rsc_drv, client)
+ 
+ /**
+@@ -76,22 +106,21 @@
+ 	return &drv->client;
+ }
+ 
++/**
++ * rpmh_tx_done() - Signal the completion of a RPMH transfer.
++ * @msg: The request that was previously sent.
++ *
++ * 由 RSC 驱动在 active-only 传输完成时调用：唤醒等待者，释放控制器持有的引用。
++ * 设计来源：J716F 社区树 phase-m12。
++ */
+ void rpmh_tx_done(const struct tcs_request *msg)
+ {
+ 	struct rpmh_request *rpm_msg = container_of(msg, struct rpmh_request,
+ 						    msg);
+-	struct completion *compl = rpm_msg->completion;
+-	bool free = rpm_msg->needs_free;
+-
+-	if (!compl)
+-		goto exit;
+ 
+-	/* Signal the blocking thread we are done */
+-	complete(compl);
+-
+-exit:
+-	if (free)
+-		kfree(rpm_msg);
++	/* Signal the blocking thread we are done, if there is one */
++	complete(&rpm_msg->completion);
++	rpmh_put_req(rpm_msg);
+ }
+ 
+ static struct cache_req *__find_req(struct rpmh_ctrlr *ctrlr, u32 addr)
+@@ -178,12 +207,16 @@
+ 	/* Cache the request in our store and link the payload */
+ 	for (i = 0; i < rpm_msg->msg.num_cmds; i++) {
+ 		req = cache_rpm_request(ctrlr, state, &rpm_msg->msg.cmds[i]);
+-		if (IS_ERR(req))
++		if (IS_ERR(req)) {
++			rpmh_put_req(rpm_msg);
+ 			return PTR_ERR(req);
++		}
+ 	}
+ 
+ 	if (state == RPMH_ACTIVE_ONLY_STATE) {
+ 		ret = rpmh_rsc_send_data(ctrlr_to_drv(ctrlr), &rpm_msg->msg);
++		if (ret)
++			rpmh_put_req(rpm_msg);
+ 	} else {
+ 		/* Clean up our call by spoofing tx_done */
+ 		ret = 0;
+@@ -223,18 +256,10 @@
+ 		     const struct tcs_cmd *cmd, u32 n)
+ {
+ 	struct rpmh_request *rpm_msg;
+-	int ret;
+ 
+-	rpm_msg = kzalloc(sizeof(*rpm_msg), GFP_ATOMIC);
+-	if (!rpm_msg)
+-		return -ENOMEM;
+-	rpm_msg->needs_free = true;
+-
+-	ret = __fill_rpmh_msg(rpm_msg, state, cmd, n);
+-	if (ret) {
+-		kfree(rpm_msg);
+-		return ret;
+-	}
++	rpm_msg = rpmh_alloc_req(dev, state, cmd, n, false);
++	if (IS_ERR(rpm_msg))
++		return PTR_ERR(rpm_msg);
+ 
+ 	return __rpmh_write(dev, state, rpm_msg);
+ }
+@@ -253,21 +278,34 @@
+ int rpmh_write(const struct device *dev, enum rpmh_state state,
+ 	       const struct tcs_cmd *cmd, u32 n)
+ {
+-	DECLARE_COMPLETION_ONSTACK(compl);
+-	DEFINE_RPMH_MSG_ONSTACK(dev, state, &compl, rpm_msg);
++	struct rpmh_request *rpm_msg;
+ 	int ret;
+ 
+-	ret = __fill_rpmh_msg(&rpm_msg, state, cmd, n);
+-	if (ret)
+-		return ret;
++	rpm_msg = rpmh_alloc_req(dev, state, cmd, n, true);
++	if (IS_ERR(rpm_msg))
++		return PTR_ERR(rpm_msg);
++
++	/* 我们自己的引用；初始那份归控制器 */
++	refcount_inc(&rpm_msg->refcnt);
+ 
+-	ret = __rpmh_write(dev, state, &rpm_msg);
++	ret = __rpmh_write(dev, state, rpm_msg);
+ 	if (ret)
+-		return ret;
++		goto out;
+ 
+-	ret = wait_for_completion_timeout(&compl, RPMH_TIMEOUT_MS);
+-	WARN_ON(!ret);
+-	return (ret > 0) ? 0 : -ETIMEDOUT;
++	if (!wait_for_completion_timeout(&rpm_msg->completion,
++					 RPMH_TIMEOUT_MS)) {
++		/*
++		 * 请求仍归控制器所有，硬件真正完成时由 rpmh_tx_done()
++		 * 释放；这里只丢掉我们自己的引用。
++		 */
++		pr_err_ratelimited("rpmh: write timeout addr=%#x\n",
++				   cmd[0].addr);
++		WARN_ON(1);
++		ret = -ETIMEDOUT;
++	}
++out:
++	rpmh_put_req(rpm_msg);
++	return ret;
+ }
+ EXPORT_SYMBOL_GPL(rpmh_write);
+ 
+@@ -319,81 +357,110 @@
+  *
+  * May sleep. Do not call from atomic contexts for ACTIVE_ONLY requests.
+  */
+-int rpmh_write_batch(const struct device *dev, enum rpmh_state state,
+-		     const struct tcs_cmd *cmd, u32 *n)
++/**
++ * rpmh_write_batch_active() - 发送 ACTIVE_ONLY 批量请求并等待完成
++ *
++ * 每个请求单独分配、单独持有引用：超时后由 rpmh_tx_done() 在硬件真正完成时释放，
++ * 不会出现"超时即释放、回调写已释放内存"的 UAF。
++ * 设计来源：J716F 社区树 phase-m12。
++ */
++static int rpmh_write_batch_active(const struct device *dev,
++				   const struct tcs_cmd *cmd, u32 *n,
++				   int count)
+ {
+-	struct batch_cache_req *req;
+-	struct rpmh_request *rpm_msgs;
+-	struct completion *compls;
+-	struct rpmh_ctrlr *ctrlr = get_rpmh_ctrlr(dev);
++	struct rsc_drv *drv = ctrlr_to_drv(get_rpmh_ctrlr(dev));
++	struct rpmh_request **rpm_msgs;
+ 	unsigned long time_left;
+-	int count = 0;
+-	int ret, i;
+-	void *ptr;
+-
+-	if (!cmd || !n)
+-		return -EINVAL;
++	int ret = 0, nr_alloc, i, j;
+ 
+-	while (n[count] > 0)
+-		count++;
+-	if (!count)
+-		return -EINVAL;
+-
+-	ptr = kzalloc(sizeof(*req) +
+-		      count * (sizeof(req->rpm_msgs[0]) + sizeof(*compls)),
+-		      GFP_ATOMIC);
+-	if (!ptr)
++	rpm_msgs = kcalloc(count, sizeof(*rpm_msgs), GFP_ATOMIC);
++	if (!rpm_msgs)
+ 		return -ENOMEM;
+ 
+-	req = ptr;
+-	compls = ptr + sizeof(*req) + count * sizeof(*rpm_msgs);
++	for (nr_alloc = 0; nr_alloc < count; nr_alloc++) {
++		struct rpmh_request *rpm_msg;
+ 
+-	req->count = count;
+-	rpm_msgs = req->rpm_msgs;
+-
+-	for (i = 0; i < count; i++) {
+-		__fill_rpmh_msg(rpm_msgs + i, state, cmd, n[i]);
+-		cmd += n[i];
+-	}
++		rpm_msg = rpmh_alloc_req(dev, RPMH_ACTIVE_ONLY_STATE, cmd,
++					 n[nr_alloc], false);
++		if (IS_ERR(rpm_msg)) {
++			ret = PTR_ERR(rpm_msg);
++			break;
++		}
+ 
+-	if (state != RPMH_ACTIVE_ONLY_STATE) {
+-		cache_batch(ctrlr, req);
+-		return 0;
++		/* 我们自己的引用；初始那份归控制器 */
++		refcount_inc(&rpm_msg->refcnt);
++		rpm_msgs[nr_alloc] = rpm_msg;
++		cmd += n[nr_alloc];
+ 	}
+ 
+-	for (i = 0; i < count; i++) {
+-		struct completion *compl = &compls[i];
+-
+-		init_completion(compl);
+-		rpm_msgs[i].completion = compl;
+-		ret = rpmh_rsc_send_data(ctrlr_to_drv(ctrlr), &rpm_msgs[i].msg);
++	for (i = 0; !ret && i < count; i++) {
++		ret = rpmh_rsc_send_data(drv, &rpm_msgs[i]->msg);
+ 		if (ret) {
+ 			pr_err("Error(%d) sending RPMH message addr=%#x\n",
+-			       ret, rpm_msgs[i].msg.cmds[0].addr);
++			       ret, rpm_msgs[i]->msg.cmds[0].addr);
+ 			break;
+ 		}
+ 	}
+ 
++	/* 没发出去的请求，控制器没拿到，回收我们的引用 */
++	for (j = i; j < nr_alloc; j++)
++		rpmh_put_req(rpm_msgs[j]);
++
+ 	time_left = RPMH_TIMEOUT_MS;
+ 	while (i--) {
+-		time_left = wait_for_completion_timeout(&compls[i], time_left);
++		time_left = wait_for_completion_timeout(&rpm_msgs[i]->completion,
++							time_left);
+ 		if (!time_left) {
+-			/*
+-			 * Better hope they never finish because they'll signal
+-			 * the completion that we're going to free once
+-			 * we've returned from this function.
+-			 */
++			pr_err_ratelimited("rpmh: batch timeout addr=%#x\n",
++					   rpm_msgs[i]->msg.cmds[0].addr);
+ 			WARN_ON(1);
+ 			ret = -ETIMEDOUT;
+-			goto exit;
++			break;
+ 		}
+ 	}
+ 
+-exit:
+-	kfree(ptr);
++	while (nr_alloc--)
++		rpmh_put_req(rpm_msgs[nr_alloc]);
++	kfree(rpm_msgs);
+ 
+ 	return ret;
+ }
++
++int rpmh_write_batch(const struct device *dev, enum rpmh_state state,
++		     const struct tcs_cmd *cmd, u32 *n)
++{
++	struct batch_cache_req *req;
++	struct rpmh_ctrlr *ctrlr = get_rpmh_ctrlr(dev);
++	int count = 0;
++	int i;
++
++	if (!cmd || !n)
++		return -EINVAL;
++
++	while (n[count] > 0)
++		count++;
++	if (!count)
++		return -EINVAL;
++
++	if (state == RPMH_ACTIVE_ONLY_STATE)
++		return rpmh_write_batch_active(dev, cmd, n, count);
++
++	req = kzalloc(sizeof(*req) + count * sizeof(req->rpm_msgs[0]),
++		      GFP_ATOMIC);
++	if (!req)
++		return -ENOMEM;
++
++	req->count = count;
++
++	for (i = 0; i < count; i++) {
++		__fill_rpmh_msg(req->rpm_msgs + i, state, cmd, n[i]);
++		cmd += n[i];
++	}
++
++	cache_batch(ctrlr, req);
++
++	return 0;
++}
+ EXPORT_SYMBOL_GPL(rpmh_write_batch);
+ 
+ static int is_req_valid(struct cache_req *req)
+@@ -406,13 +473,17 @@
+ static int send_single(struct rpmh_ctrlr *ctrlr, enum rpmh_state state,
+ 		       u32 addr, u32 data)
+ {
+-	DEFINE_RPMH_MSG_ONSTACK(NULL, state, NULL, rpm_msg);
++	struct rpmh_request rpm_msg = {
++		.msg = {
++			.state = state,
++			.num_cmds = 1,
++			/* Wake sets are always complete and sleep sets are not */
++			.wait_for_compl = (state == RPMH_WAKE_ONLY_STATE),
++		},
++		.cmd = { { .addr = addr, .data = data } },
++	};
+ 
+-	/* Wake sets are always complete and sleep sets are not */
+-	rpm_msg.msg.wait_for_compl = (state == RPMH_WAKE_ONLY_STATE);
+-	rpm_msg.cmd[0].addr = addr;
+-	rpm_msg.cmd[0].data = data;
+-	rpm_msg.msg.num_cmds = 1;
++	rpm_msg.msg.cmds = rpm_msg.cmd;
+ 
+ 	return rpmh_rsc_write_ctrl_data(ctrlr_to_drv(ctrlr), &rpm_msg.msg);
+ }
+--- /opt/j716f/linux-6.15.11/drivers/usb/typec/altmodes/displayport.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/usb/typec/altmodes/displayport.c	2026-11-25 13:50:14.952383125 +0800
+@@ -15,6 +15,7 @@
+ #include <linux/usb/pd_vdo.h>
+ #include <linux/usb/typec_dp.h>
+ #include <drm/drm_connector.h>
++#include <drm/bridge/aux-bridge.h>
+ #include "displayport.h"
+ 
+ #define DP_HEADER(_dp, ver, cmd)	(VDO((_dp)->alt->svid, 1, ver, cmd)	\
+@@ -151,6 +152,11 @@
+ {
+ 	bool configured = !!DP_CONF_GET_PIN_ASSIGN(dp->data.conf);
+ 	bool hpd = !!(dp->data.status & DP_STATUS_HPD_STATE);
++
++	pr_info("J716F-HPD: status_update hpd=%d con=%d\n", hpd,
++		DP_STATUS_CONNECTION(dp->data.status));
++	drm_aux_hpd_bridge_notify_all(hpd ? connector_status_connected
++					  : connector_status_disconnected);
+ 	u8 con = DP_STATUS_CONNECTION(dp->data.status);
+ 	int ret = 0;
+ 
+@@ -251,6 +257,27 @@
+ 	switch (dp->state) {
+ 	case DP_STATE_ENTER:
+ 		ret = typec_altmode_enter(dp->alt, NULL);
++		pr_info("J716F-DPV: enter ret=%d status_vdo=0x%08x (con=%d multi=%d)\n",
++			ret, dp->data.status,
++			DP_STATUS_CONNECTION(dp->data.status),
++			!!(dp->data.status & DP_STATUS_PREFER_MULTI_FUNC));
++		if (!ret) {
++			u32 conf = DP_CONF_UFP_U_AS_DFP_D |
++				   DP_CONF_SET_PIN_ASSIGN(BIT(DP_PIN_ASSIGN_C));
++
++			/* J716F-E2: record the configuration so dp_altmode_notify()
++			 * reports the real DP modal state to the typec mux.
++			 */
++			dp->data.conf = conf;
++			pr_info("J716F-E2: status=0x%08x conf=0x%08x pin=0x%02x order=%d\n",
++				dp->data.status, dp->data.conf,
++				DP_CONF_GET_PIN_ASSIGN(dp->data.conf),
++				get_count_order(DP_CONF_GET_PIN_ASSIGN(dp->data.conf)));
++			pr_info("J716F-SEND-CONF: altvdo=%08x portvdo=%08x conf=%08x\n",
++				dp->alt->vdo, dp->port->vdo, conf);
++			pr_info("J716F-SEND-CONF: vdm rc=%d\n",
++				dp_altmode_configure_vdm(dp, conf));
++		}
+ 		if (ret && ret != -EBUSY)
+ 			dev_err(&dp->alt->dev, "failed to enter mode: %d\n", ret);
+ 		break;
+@@ -348,6 +375,8 @@
+ static int dp_altmode_vdm(struct typec_altmode *alt,
+ 			  const u32 hdr, const u32 *vdo, int count)
+ {
++	pr_info("J716F-DPV: vdm cmdt=%d cmd=%d count=%d vdo0=%08x\n",
++		PD_VDO_CMDT(hdr), PD_VDO_CMD(hdr), count, vdo ? vdo[0] : 0);
+ 	struct dp_altmode *dp = typec_altmode_get_drvdata(alt);
+ 	int cmd_type = PD_VDO_CMDT(hdr);
+ 	int cmd = PD_VDO_CMD(hdr);
+@@ -725,6 +754,8 @@
+ 
+ int dp_altmode_probe(struct typec_altmode *alt)
+ {
++	pr_info("J716F-DPV: probe alt=%s svid=%04x mode=%d\n",
++		dev_name(&alt->dev), alt->svid, alt->mode);
+ 	const struct typec_altmode *port = typec_altmode_get_partner(alt);
+ 	struct typec_altmode *plug = typec_altmode_get_plug(alt, TYPEC_PLUG_SOP_P);
+ 	struct fwnode_handle *fwnode;
+--- /opt/j716f/linux-6.15.11/drivers/usb/typec/mux/fsa4480.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/drivers/usb/typec/mux/fsa4480.c	2026-11-24 22:49:14.264893125 +0800
+@@ -257,6 +257,7 @@
+ 	struct fsa4480 *fsa;
+ 	int val = 0;
+ 	int ret;
++	int i;
+ 
+ 	fsa = devm_kzalloc(dev, sizeof(*fsa), GFP_KERNEL);
+ 	if (!fsa)
+@@ -273,7 +274,14 @@
+ 	if (IS_ERR(fsa->regmap))
+ 		return dev_err_probe(dev, PTR_ERR(fsa->regmap), "failed to initialize regmap\n");
+ 
+-	ret = regmap_read(fsa->regmap, FSA4480_DEVICE_ID, &val);
++	/* J716F-FSA-RETRY: the chip is not ready right after boot, retry */
++	for (i = 0; i < 10; i++) {
++		ret = regmap_read(fsa->regmap, FSA4480_DEVICE_ID, &val);
++		if (!ret && val)
++			break;
++		ret = -ENODEV;
++		msleep(50);
++	}
+ 	if (ret)
+ 		return dev_err_probe(dev, -ENODEV, "FSA4480 not found\n");
+ 
+--- /opt/j716f/linux-6.15.11/include/drm/bridge/aux-bridge.h	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/include/drm/bridge/aux-bridge.h	2026-11-24 17:21:47.835410483 +0800
+@@ -26,6 +26,7 @@
+ struct device *drm_dp_hpd_bridge_register(struct device *parent,
+ 					  struct device_node *np);
+ void drm_aux_hpd_bridge_notify(struct device *dev, enum drm_connector_status status);
++void drm_aux_hpd_bridge_notify_all(enum drm_connector_status status);
+ #else
+ static inline struct auxiliary_device *devm_drm_dp_hpd_bridge_alloc(struct device *parent,
+ 								    struct device_node *np)
+@@ -47,6 +48,10 @@
+ static inline void drm_aux_hpd_bridge_notify(struct device *dev, enum drm_connector_status status)
+ {
+ }
++
++static inline void drm_aux_hpd_bridge_notify_all(enum drm_connector_status status)
++{
++}
+ #endif
+ 
+ #endif
+--- /opt/j716f/linux-6.15.11/sound/soc/codecs/es7210.c	2026-11-11 23:22:35.284857540 +0800
++++ /opt/kbuild-clean/sound/soc/codecs/es7210.c	2026-11-29 14:07:36.520232328 +0800
+@@ -602,6 +602,14 @@
+ 	.dapm_routes		= es7210_dapm_routes,
+ 	.num_dapm_routes	= ARRAY_SIZE(es7210_dapm_routes),
+ 	.endianness		= 1,
++	/*
++	 * J716F: es7210_component_probe() powers the ADC and leaves it in
++	 * SND_SOC_BIAS_ON, so the core must not assume it starts from OFF.
++	 * Without this the core logs
++	 *   "codec es7210.15-0040 can not start from non-off bias"
++	 * on every boot.
++	 */
++	.idle_bias_on		= 1,
+ };
+ 
+ static int es7210_i2c_probe(struct i2c_client *client)
+--- /opt/j716f/linux-6.15.11/sound/soc/qcom/qdsp6/q6adm.c	2025-08-21 00:36:36.000000000 +0800
++++ /opt/kbuild-clean/sound/soc/qcom/qdsp6/q6adm.c	2026-11-29 11:38:32.143971965 +0800
+@@ -266,8 +266,8 @@
+ 		dev_err(dev, "ADM copp cmd timedout\n");
+ 		ret = -ETIMEDOUT;
+ 	} else if (copp->result.status > 0) {
+-		dev_err(dev, "DSP returned error[%d]\n",
+-			copp->result.status);
++		dev_err(dev, "DSP returned error[%d] opcode=0x%x port=%d copp=%d\n",
++			copp->result.status, opcode, copp->afe_port, copp->copp_idx);
+ 		ret = -EINVAL;
+ 	}
+ 
+--- /opt/j716f/linux-6.15.11/sound/soc/qcom/qdsp6/q6afe.c	2026-11-11 23:22:35.267509340 +0800
++++ /opt/kbuild-clean/sound/soc/qcom/qdsp6/q6afe.c	2026-11-29 11:46:53.764951886 +0800
+@@ -966,8 +966,8 @@
+ 	if (!ret) {
+ 		ret = -ETIMEDOUT;
+ 	} else if (result->status > 0) {
+-		dev_err(afe->dev, "DSP returned error[%x]\n",
+-			result->status);
++		dev_err(afe->dev, "DSP returned error[%x] opcode=0x%x\n",
++			result->status, pkt->hdr.opcode);
+ 		ret = -EINVAL;
+ 	} else {
+ 		ret = 0;
+--- /opt/j716f/linux-6.15.11/sound/soc/qcom/qdsp6/q6asm.c	2026-11-11 23:22:35.268644440 +0800
++++ /opt/kbuild-clean/sound/soc/qcom/qdsp6/q6asm.c	2026-11-29 12:08:35.080640702 +0800
+@@ -316,8 +316,8 @@
+ 		dev_err(a->dev, "CMD %x timeout\n", hdr->opcode);
+ 		rc = -ETIMEDOUT;
+ 	} else if (ac->result.status > 0) {
+-		dev_err(a->dev, "DSP returned error[%x]\n",
+-			ac->result.status);
++		dev_err(a->dev, "DSP returned error[%x] opcode=0x%x\n",
++			ac->result.status, hdr->opcode);
+ 		rc = -EINVAL;
+ 	}
+ 
+@@ -943,8 +943,8 @@
+ 	}
+ 
+ 	if (ac->result.status > 0) {
+-		dev_err(ac->dev, "DSP returned error[%x]\n",
+-			ac->result.status);
++		dev_err(ac->dev, "DSP returned error[%x] opcode=0x%x\n",
++			ac->result.status, hdr->opcode);
+ 		rc = -EINVAL;
+ 	} else {
+ 		rc = 0;
