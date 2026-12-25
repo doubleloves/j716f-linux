@@ -29,11 +29,18 @@ colormgr device-make-profile-default xrandr-DSI-1 icc-51bc289d7e87339d64830e559c
 
 ## 状态
 
-- 改动本身已生效于当前 GDM greeter 的 colord 设备。
-- **用户尚未在图形桌面观察**（当时设备被 300s 自动息屏切到 tty2，
-  已执行 `j716f-screen-blank unblank` 回到 tty1）。结果待确认。
-- 若没有可见变化：说明 gsd-color/Mutter 确实没把这个 ICC 用到主屏，
-  可把默认 profile 改回 AdobeRGB 或不管它。
-- 若颜色/饱和度明显改善：后续应把 **sRGB profile 设为内屏默认** 并
-  固化到安装流程（例如 j716f 会话启动时调用 colormgr，或生成一个
-  无 VCGT 的 sRGB ICC 作为默认）。当前只是 colord 数据库中的一次性改动。
+- 改动已生效于 colord：GDM greeter 的默认 profile 变成 sRGB；随后
+  临时自动登录的 j716f 会话里 `xrandr-DSI-1`（owner j716f）default
+  profile 也是 sRGB，另外还列着旧的 `/home/j716f/.local/share/icc/j716f-d65.icc`
+  与 AdobeRGB1998。
+- **用户实际观察（登录后的 j716f 桌面）：“整体变化不大，还是改不了
+  低亮度抹布屏的问题。”** 所以它不构成可见改善，也说明低亮度 mura
+  这部分不能靠这个 ICC 默认值解决。
+- 结论：GNOME 是否把这个 ICC 真正应用到内屏输出仍未证实；即使应用了，
+  效果也不足以处理用户关心的发灰/抹布。
+- 目前保留 sRGB 为默认（标准 sRGB 对无 EDID 的内屏是更合理的默认值）；
+  可以随时用 `colormgr device-make-profile-default xrandr-DSI-1 <id>`
+  改回 AdobeRGB 或旧的 j716f-d65。
+- 为了做这次观察临时打开的 GDM 自动登录已恢复：`AutomaticLoginEnable=false`
+  （`/etc/gdm3/custom.conf` 的内容已恢复为修改前的两行），GDM 已重启回到
+  greeter。
