@@ -1,0 +1,9 @@
+{
+  "uuid": "osk-button@local",
+  "name": "OSK Button",
+  "description": "Top-panel button to toggle the native GNOME on-screen keyboard. Source: AverixCZ/Ubuntu-screen-keyboard (README code, GNOME 46-50).",
+  "shell-version": ["46", "47", "48", "49", "50"],
+  "session-modes": ["user", "gdm"],
+  "url": "https://github.com/AverixCZ/Ubuntu-screen-keyboard",
+  "version": 1
+}

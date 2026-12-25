@@ -72,6 +72,8 @@ j716f-linux/
   [docs/09-colord-profile-srgb-2026-12-25.md](docs/09-colord-profile-srgb-2026-12-25.md)
 - **显示对比度+白点定型**：#119→#121 中性 GC gamma 1.3 + 轻微降温 →
   [docs/10-contrast-gamma-success-2026-12-25.md](docs/10-contrast-gamma-success-2026-12-25.md)
+- 虚拟键盘修复：强制开关 + 顶栏键盘按钮（GDM 已验证）→
+  [docs/11-osk-button-force-on-2026-12-25.md](docs/11-osk-button-force-on-2026-12-25.md)
 - 屏幕校准研究 → [display-calibration/README.md](display-calibration/README.md)
 - 上传到 GitHub → [docs/06-publish.md](docs/06-publish.md)
 

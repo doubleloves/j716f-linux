@@ -1,0 +1,28 @@
+#!/bin/bash
+# Manual override for the virtual-keyboard auto switch.
+#   on    : keep screen-keyboard-enabled true even when the keyboard cover is attached
+#   auto  : follow the keyboard-cover presence again (default behaviour)
+set -u
+FORCE="$HOME/.local/state/j716f-osk.force-on"
+SCHEMA=org.gnome.desktop.a11y.applications
+KEY=screen-keyboard-enabled
+mkdir -p "$(dirname "$FORCE")"
+case "${1:-status}" in
+    on)
+        : > "$FORCE"
+        gsettings set "$SCHEMA" "$KEY" true 2>/dev/null || true
+        echo "screen keyboard: forced on"
+        ;;
+    auto)
+        rm -f "$FORCE"
+        echo "screen keyboard: automatic (follows keyboard cover)"
+        ;;
+    status)
+        [ -e "$FORCE" ] && echo "force on" || echo "auto"
+        gsettings get "$SCHEMA" "$KEY" 2>/dev/null || true
+        ;;
+    *)
+        echo "usage: $0 [on|auto|status]" >&2
+        exit 2
+        ;;
+esac

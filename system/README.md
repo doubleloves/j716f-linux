@@ -18,6 +18,7 @@ GNOME 50 / Wayland**，#106 内核。直接整目录覆盖到别的系统或别�
 | `j716f-autobrightness-control.py` | `/usr/local/bin/j716f-autobrightness-control.py` | GTK4 自动亮度开关 + 手动亮度滑块 |
 | `j716f-gdm-idle-inhibit.py` | `/usr/local/bin/j716f-gdm-idle-inhibit.py` | GNOME idle inhibitor |
 | `j716f-osk-auto.sh` | `/usr/local/bin/j716f-osk-auto.sh` | 键盘在位切换 OSK |
+| `j716f-osk-toggle` | `/usr/local/bin/j716f-osk-toggle` | OSK 强制 on / 恢复 auto / 状态 |
 | `j716f-wifi-watchdog` | `/usr/local/bin/j716f-wifi-watchdog` | Wi‑Fi 恢复 watcher |
 | `j716f-power` | `/usr/local/bin/j716f-power` | 性能档位 |
 | `j716f-crashlog.sh` | `/usr/local/bin/j716f-crashlog.sh` | 崩溃日志归档 |
@@ -89,6 +90,23 @@ sudo install -m644 -o j716f -g j716f system/autostart/j716f-osk-auto.desktop \
 
 `user-j716f-osk-auto.desktop` 与系统级那个内容相同；保留它只是说明
 原设备用户会话也有一份。
+
+### 虚拟键盘顶栏按钮（`system/gnome-extensions/`）
+
+```bash
+sudo cp -r system/gnome-extensions/osk-button@local /usr/share/gnome-shell/extensions/
+# j716f：把 osk-button@local 加入 enabled-extensions（disable-user-extensions=false）
+# 强制 OSK（即使键盘套还在）：
+sudo install -m644 -o j716f -g j716f /dev/null \
+  /home/j716f/.local/state/j716f-osk.force-on
+sudo install -m644 /dev/null /etc/j716f-osk.force-on   # 同样作用于 GDM greeter
+# GDM 需要额外关闭 disable-user-extensions 并把扩展加入 gdm 的 enabled-extensions
+# （GNOME 50 默认 true，会阻止扩展在登录界面加载）
+```
+
+顶栏键盘图标调用 GNOME 原生 OSK（`Main.keyboard.open`）；不自动弹时
+可手动点。源码来源见 docs/11。`j716f-osk-toggle on|auto|status` 管理
+用户 home 的 force-on 文件。
 
 ### dconf ← `system/dconf/`
 
