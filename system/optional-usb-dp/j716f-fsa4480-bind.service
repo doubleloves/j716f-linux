@@ -1,0 +1,12 @@
+[Unit]
+Description=J716F USB-DP experiment: late-bind FSA4480 after the chip answers
+After=multi-user.target
+ConditionPathExists=/sys/bus/i2c/devices/15-0043
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/j716f-fsa4480-bind.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

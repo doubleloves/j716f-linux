@@ -63,6 +63,8 @@ j716f-linux/
 - 历史笔记怎么读 → [docs/05-notes-index.md](docs/05-notes-index.md)
 - 12-25 二期记录：亮度/字体调整、显示校准失败、USB-C DP 复查 →
   [docs/07-second-phase-2026-12-25.md](docs/07-second-phase-2026-12-25.md)
+- 自动亮度开关（GTK 面板 + CLI）→
+  [docs/08-autobrightness-switch-2026-12-25.md](docs/08-autobrightness-switch-2026-12-25.md)
 - 屏幕校准研究 → [display-calibration/README.md](display-calibration/README.md)
 - 上传到 GitHub → [docs/06-publish.md](docs/06-publish.md)
 

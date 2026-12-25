@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=自动亮度开关
+Name[en]=Auto brightness
+Comment=关闭自动亮度后可手动调节亮度
+Exec=/usr/local/bin/j716f-autobrightness-control.py
+Icon=display-brightness-symbolic
+Terminal=false
+Categories=Settings;System;
+StartupNotify=true

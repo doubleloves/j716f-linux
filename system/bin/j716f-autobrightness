@@ -14,6 +14,7 @@ import time
 BACKLIGHT = "/sys/class/backlight/ae94000.dsi.0"
 BLANK_STATE = "/run/j716f-screen-blank.state"
 SSCLI = "/usr/local/bin/ssccli"
+AUTO_OFF = "/home/j716f/.local/state/j716f-autobrightness.disabled"
 LINE_RE = re.compile(r"Light sensor measurement:\s*([0-9.]+)\s*Lux")
 
 # (ambient lux, percent of max brightness), interpolated in log10(lux).
@@ -70,7 +71,23 @@ def main():
 
     env = os.environ.copy()
     env["LD_LIBRARY_PATH"] = "/usr/local/lib"
+    paused = os.path.exists(AUTO_OFF)
     while True:
+        now_paused = os.path.exists(AUTO_OFF)
+        if now_paused != paused:
+            print("autobrightness %s by user" %
+                  ("paused" if now_paused else "resumed"), flush=True)
+            paused = now_paused
+            if not paused:
+                try:
+                    current = float(read_int(os.path.join(BACKLIGHT, "actual_brightness")))
+                except Exception:
+                    pass
+        if paused:
+            # The user turned auto brightness off (touch the flag file from the
+            # control app). Do not write the backlight; manual control applies.
+            time.sleep(1)
+            continue
         try:
             # ssccli is report-on-change; a fresh short invocation gives at
             # least one current sample (a long-running invocation can go

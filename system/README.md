@@ -14,6 +14,8 @@ GNOME 50 / Wayland**，#106 内核。直接整目录覆盖到别的系统或别�
 | `j716f-screen-blank` | `/usr/local/bin/j716f-screen-blank` | VT 黑屏/恢复脚本 |
 | `j716f-auto-blank.py` | `/usr/local/bin/j716f-auto-blank.py` | 300s 空闲自动黑屏 |
 | `j716f-autobrightness` | `/usr/local/bin/j716f-autobrightness` | 环境光自动亮度 |
+| `j716f-autobrightness-toggle` | `/usr/local/bin/j716f-autobrightness-toggle` | CLI 开/关自动亮度（flag 文件） |
+| `j716f-autobrightness-control.py` | `/usr/local/bin/j716f-autobrightness-control.py` | GTK4 自动亮度开关 + 手动亮度滑块 |
 | `j716f-gdm-idle-inhibit.py` | `/usr/local/bin/j716f-gdm-idle-inhibit.py` | GNOME idle inhibitor |
 | `j716f-osk-auto.sh` | `/usr/local/bin/j716f-osk-auto.sh` | 键盘在位切换 OSK |
 | `j716f-wifi-watchdog` | `/usr/local/bin/j716f-wifi-watchdog` | Wi‑Fi 恢复 watcher |
@@ -67,6 +69,13 @@ sudo systemctl enable --now \
 > `j716f-autobrightness` 依赖 `hexagonrpcd-sdsp.service` 与
 > `/usr/local/bin/ssccli`（libssc 工具，不在本仓库；由
 > hexagonrpc/libssc 工程安装）。它依赖 SLPI 传感器已打通。
+>
+> 新版 `j716f-autobrightness` 在循环里检查
+> `/home/j716f/.local/state/j716f-autobrightness.disabled`；文件存在时暂停
+> 写背光，供“自动亮度开关”关闭状态使用。开关应用还提供手动亮度滑块。
+> 桌面/应用列表图标：把 `system/applications/j716f-autobrightness.desktop`
+> 安装到 `/usr/local/share/applications/` 与
+> `/home/j716f/Desktop/j716f-autobrightness.desktop`。
 
 ### `/etc/xdg/autostart/` ← `system/autostart/`
 

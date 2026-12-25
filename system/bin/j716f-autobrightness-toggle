@@ -1,0 +1,31 @@
+#!/bin/bash
+# CLI companion for the auto-brightness switch.  The root auto-brightness
+# service watches the same flag file and stops writing the backlight while it
+# exists, so no privileged command is needed to switch auto brightness off.
+set -u
+FLAG=/home/j716f/.local/state/j716f-autobrightness.disabled
+mkdir -p "$(dirname "$FLAG")" 2>/dev/null || true
+
+state() {
+    if [ -e "$FLAG" ]; then echo "auto off"; else echo "auto on"; fi
+}
+
+case "${1:-toggle}" in
+    on)
+        rm -f "$FLAG"
+        ;;
+    off)
+        mkdir -p "$(dirname "$FLAG")" 2>/dev/null || true
+        printf 'off\n' > "$FLAG"
+        ;;
+    toggle)
+        if [ -e "$FLAG" ]; then rm -f "$FLAG"; else printf 'off\n' > "$FLAG"; fi
+        ;;
+    status)
+        ;;
+    *)
+        echo "usage: $0 [on|off|toggle|status]" >&2
+        exit 2
+        ;;
+esac
+state
