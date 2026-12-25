@@ -1,5 +1,11 @@
 # 2026-12-25 follow-up: channel order corrected, GC does work, still worse
 
+> Later on the same day we stopped trying to use QDCM and applied a neutral
+> contrast gamma on the GC block instead (#119 gamma 1.2, #120 gamma 1.3).
+> The user confirmed #120 is visibly better; see
+> [`07-contrast-gamma-success-2026-12-25.md`](07-contrast-gamma-success-2026-12-25.md).
+> Everything below (QDCM FeatureType-8 failures, ICC no-op) still stands.
+
 Follow-up to `02-kernel-experiments.md` and `03-mutter-vcgt-test.md`.
 The previous conclusion “even red-half did not change the screen” is true
 for the earlier builds and for Mutter SetCrtcGamma, but was NOT a complete

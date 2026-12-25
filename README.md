@@ -3,14 +3,16 @@
 Lenovo 小新 Pad Pro 2021（TB-J716F，SM8250，EDO RM69380 AMOLED）上把
 mainline Linux 做到**可以当平板日常使用**的整套工程记录：
 内核补丁、板级 DTS 改动、运行时脚本、systemd 服务、桌面/输入法设置、
-逐步排查笔记，以及一次显示深度校准的负结果研究。
+逐步排查笔记，以及显示对比度校准的成功与失败研究。
 
 > 语言：中文为主。这是一个个人研究项目，不是 Lenovo 官方支持。
 > 刷机有变砖风险，请先读完 [docs/02-build-and-install.md](docs/02-build-and-install.md)。
 
 ## 一句话现状
 
-**内核 6.15.11-j716f #106 + Ubuntu 26.04.1 LTS（GNOME 50 / Wayland）**。
+**内核 6.15.11-j716f #120 + Ubuntu 26.04.1 LTS（GNOME 50 / Wayland）**。
+（#106 是之前的稳定基线；#120 增加了用户确认有效的**中性对比度 GC 曲线**
+gamma 1.3，详见 [docs/10](docs/10-contrast-gamma-success-2026-12-25.md)。）
 显示、触摸、键盘套、Wi‑Fi、蓝牙、音频、摄像头、传感器、GPU 硬解、
 自动亮度、安全自动息屏、中文输入法、虚拟键盘自动开关都已落地。
 电源键不再 suspend，而是走**安全 VT 黑屏**绕过已知的 DPU resume 根因。
@@ -28,18 +30,18 @@ USB-C DP、指纹、DPMS/suspend 根因、长时间空闲死机仍是已知未�
 | 前后摄像头 | ✅ | libcamera / PipeWire；后置 13MP，前置；负载下 AE 收敛较慢 |
 | 传感器（SLPI） | ✅ | 加速度、环境光、距离、磁场、旋转向量；`hexagonrpcd-sdsp` + libssc/ssccli |
 | GPU / 视频硬解 | ✅ | Adreno 650；Venus VAAPI（Chromium 硬解），GDSC 固定开启避免扰动 DSI PLL |
-| 自动亮度 | ✅ | SLPI 环境光 → DSI 背光；50% 下限 + log10 曲线，避开低亮度抹布最严重区 |
+| 自动亮度 | ✅ | SLPI 环境光 → DSI 背光；下限 55% + log10 曲线；可一键开关/手动滑块（docs/08） |
 | 安全自动息屏 | ✅ | GNOME idle ≥300s → 切黑色 tty2；不触发 DPMS/suspend；电源键/解锁可恢复 |
 | 中文输入法 | ✅ | IBus + ibus-libpinyin（`us` + `libpinyin` 输入源） |
 | 虚拟键盘自动开关 | ✅ | 键盘套在→OSK 关；不在→OSK 开（GDM greeter 与用户会话全局 autostart） |
 | 人脸解锁 | ⚠️ | OpenCV LBPH + PAM；照片可骗，仅便捷不是安全边界 |
 | 电源键 | ✅（安全黑屏） | 短按安全黑屏/恢复；长按电源菜单。**不 suspend** |
 | 电源档位 | ✅ | `j716f-power`；空载/满载实测数据见历史笔记 |
-| USB-C DP 外接显示 | ❌ | 缺 redriver / DP PHY 链路，实验已回滚；保持封存 |
+| USB-C DP 外接显示 | ⚠️ 实验 | 硬件确认支持 DP 1.4（NB7VPQ904M + FSA4480）；#108 能让 Type-C port0 起来，但触发 DPU 错误且缺 DP sink 验证，已回滚 #106 |
 | 指纹 | ❌ | TEE/TA 依赖未解决；按指纹调试笔记暂缓 |
 | suspend / DPMS off→on | ❌ 根因未修 | 命令模式 PP0 首个 done IRQ 会丢；靠安全黑屏绕过 |
 | 长时间空闲死机 | ⚠️ 未复现 | 20:31 旧死机未定位；新方案已长时间（含 4h50m 黑屏）恢复成功 |
-| 显示深度校准 | ⚠️ 负结果 | 找回原厂 QDCM，但写入/回读成功、屏幕不变；详见 `display-calibration/` |
+| 显示对比度校准 | ✅ | #119/#120 中性 GC gamma 1.3：用户“更好，就选这个 1.3”；发黄/低亮度抹布未解。QDCM 直套失败（负结果）见 `display-calibration/` |
 
 ## 仓库结构
 
@@ -49,7 +51,7 @@ j716f-linux/
 ├── docs/                    总览、构建安装、验证、已知问题
 ├── kernel/                  #106 内核补丁系列、config、pack-boot 工具
 ├── system/                  在 Ubuntu 上实际部署的服务、脚本、配置
-├── display-calibration/     RM69380 显示深度校准（独立研究，负结果）
+├── display-calibration/     RM69380 显示深度校准（含 QDCM 负结果与 #120 对比度成功）
 ├── archive/notes/           130 篇按时间排序的历史排查笔记（已脱敏）
 └── tools/                   pack-boot.py 等
 ```
@@ -65,8 +67,10 @@ j716f-linux/
   [docs/07-second-phase-2026-12-25.md](docs/07-second-phase-2026-12-25.md)
 - 自动亮度开关（GTK 面板 + CLI）→
   [docs/08-autobrightness-switch-2026-12-25.md](docs/08-autobrightness-switch-2026-12-25.md)
-- colord 默认 ICC 由 AdobeRGB 改为 sRGB（待验证）→
+- colord 默认 ICC 由 AdobeRGB 改为 sRGB（实测无显著变化）→
   [docs/09-colord-profile-srgb-2026-12-25.md](docs/09-colord-profile-srgb-2026-12-25.md)
+- **显示对比度成功**：中性 GC gamma 1.3（#119/#120）→
+  [docs/10-contrast-gamma-success-2026-12-25.md](docs/10-contrast-gamma-success-2026-12-25.md)
 - 屏幕校准研究 → [display-calibration/README.md](display-calibration/README.md)
 - 上传到 GitHub → [docs/06-publish.md](docs/06-publish.md)
 

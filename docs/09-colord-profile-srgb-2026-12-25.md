@@ -38,6 +38,11 @@ colormgr device-make-profile-default xrandr-DSI-1 icc-51bc289d7e87339d64830e559c
   这部分不能靠这个 ICC 默认值解决。
 - 结论：GNOME 是否把这个 ICC 真正应用到内屏输出仍未证实；即使应用了，
   效果也不足以处理用户关心的发灰/抹布。
+- 后续用 **DRM LM CRC** 做了更客观的检查：把默认 profile 在 sRGB ↔
+  AdobeRGB 之间切换，每次通过切空白 VT 强制一次重绘（否则 GDM 静止时
+  没有新帧），LM CRC 的三段值都是 `0x00000000 / 0x97bc0eb5`，完全不变。
+  说明切换 ICC 没有改变进入 mixer 的像素（GNOME 可能根本没用这个 ICC，
+  或者用的是 CRC 之后的硬件 CTM 且效果微弱）。这与用户“整体变化不大”一致。
 - 目前保留 sRGB 为默认（标准 sRGB 对无 EDID 的内屏是更合理的默认值）；
   可以随时用 `colormgr device-make-profile-default xrandr-DSI-1 <id>`
   改回 AdobeRGB 或旧的 j716f-d65。

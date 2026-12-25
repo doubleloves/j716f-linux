@@ -1,6 +1,7 @@
 # Lenovo TB-J716F / EDO RM69380 — display calibration research
 
-**Status: research result, no confirmed visual improvement.**
+**Status: QDCM direct path failed; a simpler neutral GC contrast gamma
+(#119/#120) was confirmed by the user on 2026-12-25 — see docs/07.**
 
 目标是给 Lenovo 小新 Pad Pro 2021（TB-J716F，SM8250，EDO RM69380 AMOLED，
 2560×1600 90 Hz 双 DSI command mode）做一次比“调亮度下限”更深入的软件校准，
@@ -17,7 +18,14 @@
 > 恢复整 DSPP flush 的后续候选 **#116、#118 确实改变了屏幕**，只是
 > 变成偏青/灰（更差）：#116 用了我误判的 B,G,R 顺序；#118 更正为
 > R,G,B 后仍因“FeatureType 8 单独当 mainline GC”会把中灰抬亮而更差。
-> 全部已回滚，设备回到 #106。**当前没有任何可声称的显示色彩改善。**
+> 这些 QDCM 候选全部已回滚（这是 12:00 之前的结论；之后的 #119/#120
+> 对比度成功见下面更新）。
+>
+> **同日 12:00 更新（#119/#120）**：放弃了 QDCM 直接套用，改为三通道
+> 相同的**中性对比度 GC 曲线** gamma 1.2 → 1.3（PCC identity、整 DSPP
+> flush）。用户反馈 #119“更好，没那么灰了”，#120“更好，就选这个 1.3”。
+> 设备当前运行 **#120**。这改善的是对比度/发灰，不是白点或低亮度 mura。
+> 详见 [`docs/07-contrast-gamma-success-2026-12-25.md`](docs/07-contrast-gamma-success-2026-12-25.md)。
 
 English abstract: The stock RM69380 QDCM calibration file was recovered and
 parsed. Early mainline-DPU and Mutter `SetCrtcGamma` attempts showed no
@@ -27,6 +35,8 @@ wrong-order and corrected R,G,B QDCM FeatureType-8 tables made the image
 visibly worse (cyan/grey). The raw QDCM linear-domain table is not a drop-in
 mainline GC LUT. All experiments were rolled back to #106; no colour
 improvement has been achieved. See docs/06-negative-results-2026-12-25.md.
+A same-day follow-up (#119/#120) abandoned QDCM and used a neutral contrast
+gamma on the GC block; the user confirmed it is visibly better. See docs/07.
 
 ## 设备与基线
 
@@ -79,9 +89,10 @@ improvement has been achieved. See docs/06-negative-results-2026-12-25.md.
 | [`docs/04-next-steps.md`](docs/04-next-steps.md) | 根因假设、后续取证方法、专业测量方案 |
 | [`docs/05-reproduce.md`](docs/05-reproduce.md) | 复现步骤与命令 |
 | [`docs/06-negative-results-2026-12-25.md`](docs/06-negative-results-2026-12-25.md) | 更正的通道顺序、#116–#118 结果与为何 QDCM Feature8 不能直接用 |
-| [`patches/`](patches/) | 3 个候选改动的 diff（#106 基线 → #113/#114/#115） |
+| [`docs/07-contrast-gamma-success-2026-12-25.md`](docs/07-contrast-gamma-success-2026-12-25.md) | #119/#120 中性 GC contrast gamma，用户确认有效 |
+| [`patches/`](patches/) | #113/#114/#115 的负结果 diff，以及 **#120 成功 patch（0004）** |
 | [`scripts/`](scripts/) | QDCM 解析、头文件生成、Mutter LUT 测试脚本 |
-| [`data/`](data/) | QDCM 模式摘要、白点端点、归一化后的 1024 点 sRGB_standard LUT CSV |
+| [`data/`](data/) | QDCM 模式摘要、白点端点、修正后的 sRGB_standard CSV，以及 #120 对比度 LUT header |
 | [`logs/`](logs/) | 裁剪后的实验日志与观察记录 |
 
 原始 vendor QDCM XML 含 Qualcomm/厂商版权声明，**不纳入本仓库**。脚本需要
