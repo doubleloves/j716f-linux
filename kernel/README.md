@@ -73,7 +73,9 @@ make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION=-j716f \
 ## 关于校准实验
 
 `display-calibration/patches/` 里 0001–0003 是 2026-12-24 的 PCC/GC/QDCM
-实验补丁（#113–#115），**均为负结果，未合入 #106**。`0004-contrast-gamma-1.3-120.patch`
-是 12-25 由用户确认有效的**中性对比度 GC gamma 1.3**（#120，基于 #106
-+ whole-DSPP flush）；它还没有重新整理成 kernel/patches 的 git 系列。
-当前设备运行 #120；#106 是旧基线。
+实验补丁（#113–#115），**均为负结果，未合入 #106**。
+`0004-contrast-gamma-1.3-120.patch` 是 12-25 由用户确认有效的
+**中性对比度 GC gamma 1.3**（#120，基于 #106 + whole-DSPP flush）。
+`0005-contrast-1.3-cool-121.patch` 在此基础上加 R/G/B 增益 0.96/0.98/1.00
+轻微降温，用户“就这样吧，定型吧，不要变动了”。当前设备运行 **#121**；
+#106 是旧基线。这些还没有重新整理成 kernel/patches 的 git 系列。

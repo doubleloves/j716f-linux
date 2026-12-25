@@ -10,9 +10,10 @@ mainline Linux 做到**可以当平板日常使用**的整套工程记录：
 
 ## 一句话现状
 
-**内核 6.15.11-j716f #120 + Ubuntu 26.04.1 LTS（GNOME 50 / Wayland）**。
-（#106 是之前的稳定基线；#120 增加了用户确认有效的**中性对比度 GC 曲线**
-gamma 1.3，详见 [docs/10](docs/10-contrast-gamma-success-2026-12-25.md)。）
+**内核 6.15.11-j716f #121 + Ubuntu 26.04.1 LTS（GNOME 50 / Wayland）**。
+（#106 是旧稳定基线；#120 增加用户确认有效的**中性对比度 GC 曲线**
+gamma 1.3；#121 再叠加**轻微 R/G 降温**并定型。详见
+[docs/10](docs/10-contrast-gamma-success-2026-12-25.md)。）
 显示、触摸、键盘套、Wi‑Fi、蓝牙、音频、摄像头、传感器、GPU 硬解、
 自动亮度、安全自动息屏、中文输入法、虚拟键盘自动开关都已落地。
 电源键不再 suspend，而是走**安全 VT 黑屏**绕过已知的 DPU resume 根因。
@@ -41,7 +42,7 @@ USB-C DP、指纹、DPMS/suspend 根因、长时间空闲死机仍是已知未�
 | 指纹 | ❌ | TEE/TA 依赖未解决；按指纹调试笔记暂缓 |
 | suspend / DPMS off→on | ❌ 根因未修 | 命令模式 PP0 首个 done IRQ 会丢；靠安全黑屏绕过 |
 | 长时间空闲死机 | ⚠️ 未复现 | 20:31 旧死机未定位；新方案已长时间（含 4h50m 黑屏）恢复成功 |
-| 显示对比度校准 | ✅ | #119/#120 中性 GC gamma 1.3：用户“更好，就选这个 1.3”；发黄/低亮度抹布未解。QDCM 直套失败（负结果）见 `display-calibration/` |
+| 显示对比度校准 | ✅ | #120 中性 GC gamma 1.3（用户：更好，就选这个 1.3）；#121 加轻微 R/G 降温定型；低亮度抹布未解。QDCM 直套失败（负结果）见 `display-calibration/` |
 
 ## 仓库结构
 
@@ -69,7 +70,7 @@ j716f-linux/
   [docs/08-autobrightness-switch-2026-12-25.md](docs/08-autobrightness-switch-2026-12-25.md)
 - colord 默认 ICC 由 AdobeRGB 改为 sRGB（实测无显著变化）→
   [docs/09-colord-profile-srgb-2026-12-25.md](docs/09-colord-profile-srgb-2026-12-25.md)
-- **显示对比度成功**：中性 GC gamma 1.3（#119/#120）→
+- **显示对比度+白点定型**：#119→#121 中性 GC gamma 1.3 + 轻微降温 →
   [docs/10-contrast-gamma-success-2026-12-25.md](docs/10-contrast-gamma-success-2026-12-25.md)
 - 屏幕校准研究 → [display-calibration/README.md](display-calibration/README.md)
 - 上传到 GitHub → [docs/06-publish.md](docs/06-publish.md)

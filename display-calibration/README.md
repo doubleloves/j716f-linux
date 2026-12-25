@@ -1,7 +1,8 @@
 # Lenovo TB-J716F / EDO RM69380 — display calibration research
 
 **Status: QDCM direct path failed; a simpler neutral GC contrast gamma
-(#119/#120) was confirmed by the user on 2026-12-25 — see docs/07.**
+(#119→#121; final #121 adds slight R/G cooling) was confirmed by the user
+on 2026-12-25 — see docs/07.**
 
 目标是给 Lenovo 小新 Pad Pro 2021（TB-J716F，SM8250，EDO RM69380 AMOLED，
 2560×1600 90 Hz 双 DSI command mode）做一次比“调亮度下限”更深入的软件校准，
@@ -21,10 +22,11 @@
 > 这些 QDCM 候选全部已回滚（这是 12:00 之前的结论；之后的 #119/#120
 > 对比度成功见下面更新）。
 >
-> **同日 12:00 更新（#119/#120）**：放弃了 QDCM 直接套用，改为三通道
+> **同日 12:00 更新（#119 → #121）**：放弃了 QDCM 直接套用，改为三通道
 > 相同的**中性对比度 GC 曲线** gamma 1.2 → 1.3（PCC identity、整 DSPP
-> flush）。用户反馈 #119“更好，没那么灰了”，#120“更好，就选这个 1.3”。
-> 设备当前运行 **#120**。这改善的是对比度/发灰，不是白点或低亮度 mura。
+> flush）。用户反馈 #119“更好，没那么灰了”，#120“更好，就选这个 1.3”；
+> #121 又叠加 R/G/B 增益 0.96/0.98/1.00 轻微降温，用户“就这样吧，定型吧，
+> 不要变动了”。设备当前运行 **#121**。对比度改善已确认；低亮度 mura 未解。
 > 详见 [`docs/07-contrast-gamma-success-2026-12-25.md`](docs/07-contrast-gamma-success-2026-12-25.md)。
 
 English abstract: The stock RM69380 QDCM calibration file was recovered and
@@ -89,10 +91,10 @@ gamma on the GC block; the user confirmed it is visibly better. See docs/07.
 | [`docs/04-next-steps.md`](docs/04-next-steps.md) | 根因假设、后续取证方法、专业测量方案 |
 | [`docs/05-reproduce.md`](docs/05-reproduce.md) | 复现步骤与命令 |
 | [`docs/06-negative-results-2026-12-25.md`](docs/06-negative-results-2026-12-25.md) | 更正的通道顺序、#116–#118 结果与为何 QDCM Feature8 不能直接用 |
-| [`docs/07-contrast-gamma-success-2026-12-25.md`](docs/07-contrast-gamma-success-2026-12-25.md) | #119/#120 中性 GC contrast gamma，用户确认有效 |
-| [`patches/`](patches/) | #113/#114/#115 的负结果 diff，以及 **#120 成功 patch（0004）** |
+| [`docs/07-contrast-gamma-success-2026-12-25.md`](docs/07-contrast-gamma-success-2026-12-25.md) | #119→#121 对比度与白点定型记录 |
+| [`patches/`](patches/) | #113/#114/#115 的负结果 diff，以及 **#120/#121 成功 patch（0004/0005）** |
 | [`scripts/`](scripts/) | QDCM 解析、头文件生成、Mutter LUT 测试脚本 |
-| [`data/`](data/) | QDCM 模式摘要、白点端点、修正后的 sRGB_standard CSV，以及 #120 对比度 LUT header |
+| [`data/`](data/) | QDCM 模式摘要、白点端点、修正后的 sRGB_standard CSV，以及 #120/#121 LUT header |
 | [`logs/`](logs/) | 裁剪后的实验日志与观察记录 |
 
 原始 vendor QDCM XML 含 Qualcomm/厂商版权声明，**不纳入本仓库**。脚本需要
