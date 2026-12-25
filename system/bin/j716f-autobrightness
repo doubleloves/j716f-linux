@@ -21,12 +21,12 @@ LINE_RE = re.compile(r"Light sensor measurement:\s*([0-9.]+)\s*Lux")
 # Keep a 50% floor (docs/102 already found 50%+ minimizes it) and pick a
 # brighter curve than a phone-like ambient response.
 CURVE = [
-    (0.1, 50.0),
-    (1.0, 52.0),
-    (10.0, 56.0),
-    (100.0, 65.0),
-    (500.0, 80.0),
-    (1000.0, 90.0),
+    (0.1, 55.0),
+    (1.0, 57.0),
+    (10.0, 62.0),
+    (100.0, 72.0),
+    (500.0, 95.0),
+    (1000.0, 100.0),
     (10000.0, 100.0),
 ]
 EMA = 0.35

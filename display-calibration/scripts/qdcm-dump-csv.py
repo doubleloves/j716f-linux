@@ -12,7 +12,7 @@ mode = next(m for m in root.findall("./Disp_Modes/Mode")
 feat = next(f for f in mode.findall("Feature")
             if f.attrib.get("FeatureType") == "8" and f.attrib.get("Disable") == "false")
 vals = struct.unpack("<3075I", bytes.fromhex((feat.text or "").strip()))
-b, g, r = vals[3:1027], vals[1027:2051], vals[2051:3075]
+r, g, b = vals[3:1027], vals[1027:2051], vals[2051:3075]
 with open(out_csv, "w", newline="") as fh:
     w = csv.writer(fh)
     w.writerow(["input_10bit", "r_10bit", "g_10bit", "b_10bit",

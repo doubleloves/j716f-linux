@@ -9,18 +9,24 @@
 > **结论先行**：从原厂 Android vendor 分区找到了真实的
 > `qdcm_calib_data_rm69380_amoled_wqxga_cmd_mode_dsi_edo_panel.xml`
 > （3,799,059 字节），确认其中是 1024-point、每通道 10-bit 的 GC/gamma
-> LUT。我们做了 3 个内核候选（#113/#114/#115）和一次 Mutter
-> `SetCrtcGamma` 用户态测试。参数写入和回读都成功，**连“红色通道减半”
-> 这种必然看得出的强变换都没有改变屏幕实际输出**。因此不能声称“校准
-> 生效”，也不能把这份 LUT 当成已验证的显示方案。实验已回滚，设备当前
-> 运行稳定的 #106。
+> LUT。
+>
+> 第一轮（#113/#114/#115、Mutter `SetCrtcGamma`）**连“红色通道减半”都
+> 没有改变屏幕输出**；但后续查明 #114 把仅适用于 DPU 7.x+ 的
+> `DSPP_IDX` sub-block flush 误用到 SM8250，使 GC 写入没有被 flush。
+> 恢复整 DSPP flush 的后续候选 **#116、#118 确实改变了屏幕**，只是
+> 变成偏青/灰（更差）：#116 用了我误判的 B,G,R 顺序；#118 更正为
+> R,G,B 后仍因“FeatureType 8 单独当 mainline GC”会把中灰抬亮而更差。
+> 全部已回滚，设备回到 #106。**当前没有任何可声称的显示色彩改善。**
 
 English abstract: The stock RM69380 QDCM calibration file was recovered and
-parsed. Two mainline-DPU routes (corrected PCC v4, GC + QDCM LUT) and one
-userspace route (Mutter `SetCrtcGamma`) were exercised. All paths showed
-successful writes/readbacks, but a decisive red-channel-halving test produced
-no visible change on the display. No effective display calibration could be
-confirmed. Only readback/state evidence exists; photometric evidence does not.
+parsed. Early mainline-DPU and Mutter `SetCrtcGamma` attempts showed no
+visible change. Later we found an invalid SM8250 sub-block flush and that,
+with the correct whole-DSPP flush, GC does change the screen — but both the
+wrong-order and corrected R,G,B QDCM FeatureType-8 tables made the image
+visibly worse (cyan/grey). The raw QDCM linear-domain table is not a drop-in
+mainline GC LUT. All experiments were rolled back to #106; no colour
+improvement has been achieved. See docs/06-negative-results-2026-12-25.md.
 
 ## 设备与基线
 
@@ -42,19 +48,23 @@ confirmed. Only readback/state evidence exists; photometric evidence does not.
    大小 3,799,059 字节，SHA-256
    `2f906a999cf374310328ec197b1668f2c8428783957d03664ba163103662238a`。
 2. **QDCM 里确实有可解析的 LUT。** FeatureType 8 是 12,300 字节：
-   3-word 头 + 3×1024 个 10-bit 单调表。`sRGB_standard` 的端点按 B/G/R
-   顺序为 1023/967/931（≈1.0/0.945/0.910）；详细结构见
+   3-word 头 + 3×1024 个 10-bit 单调表。通道顺序是 **R/G/B**（公开
+   WOA qdcm.h 的 QDCM_FEATURE8 定义确认）；`sRGB_standard` 的端点为
+   R/G/B = 1023/967/931（≈1.0/0.945/0.910）；详细结构见
    [`docs/01-recovered-qdcm.md`](docs/01-recovered-qdcm.md)。
 3. **内核侧的写入确有执行，回读也非零。** Candidate #113 修复了 SM8250
    PCC v4 的 3 平面写入并在 dmesg 里打印了写入；#114 又启用了 CTL 的
-   DSPP sub-block flush；#115 启用 GC 后回读 `GC_EN=1`、`c0[0]=0x250000`，
-   后者与从 QDCM 生成的 LUT 头两项（G: 0,37）吻合。
+   DSPP sub-block flush——但后来确认这是 DPU 7.x+ 的机制，对 SM8250
+   无效（#113/#114/#115 没有改变输出）。#116/#118 恢复整 DSPP flush 后
+   GC 才真正改变了屏幕。
 4. **用户态 `SetCrtcGamma` 也改变了 Mutter 的状态。** 写入 QDCM 后
    `GetCrtcGamma` 三通道末端回读为 59641/61948/65535；将红色减半后变成
    29820/61948/65535。
-5. **但屏幕实际输出没有可确认的变化。** 上述 #113/#114/#115 三次启动，
-   以及在 GDM greeter 上通过 Mutter 设 LUT、再做“红色减半”的强测试，观察者
-   均报告屏幕基本/完全不变（原文见日志）。因此“参数改了”不等于“生效了”。
+5. **#116/#118 有可见变化，但更差。** #116（BGR 乱序的 QDCM + 旧 PCC）
+   用户照片的白场均值 RGB ≈ (169,198,205)，明显偏青；#118（正确 RGB
+   QDCM、PCC 改 identity）用户反馈“更灰了/还不如之前”。详见
+   [`docs/06-negative-results-2026-12-25.md`](docs/06-negative-results-2026-12-25.md)。
+   Mutter `SetCrtcGamma` 及红色减半对实际输出仍无可见效果。
 
 **没有**拿到的东西：屏幕发出的光的光度/色度测量（无分光色度计），因此
 不能给出 ΔE、亮度、gamma 或白点测量结果。
@@ -68,6 +78,7 @@ confirmed. Only readback/state evidence exists; photometric evidence does not.
 | [`docs/03-mutter-vcgt-test.md`](docs/03-mutter-vcgt-test.md) | Mutter `SetCrtcGamma` 用户态测试与红色减半决定性测试 |
 | [`docs/04-next-steps.md`](docs/04-next-steps.md) | 根因假设、后续取证方法、专业测量方案 |
 | [`docs/05-reproduce.md`](docs/05-reproduce.md) | 复现步骤与命令 |
+| [`docs/06-negative-results-2026-12-25.md`](docs/06-negative-results-2026-12-25.md) | 更正的通道顺序、#116–#118 结果与为何 QDCM Feature8 不能直接用 |
 | [`patches/`](patches/) | 3 个候选改动的 diff（#106 基线 → #113/#114/#115） |
 | [`scripts/`](scripts/) | QDCM 解析、头文件生成、Mutter LUT 测试脚本 |
 | [`data/`](data/) | QDCM 模式摘要、白点端点、归一化后的 1024 点 sRGB_standard LUT CSV |

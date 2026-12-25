@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Convert a QDCM FeatureType-8 GC LUT (1024 entries/channel) to a C header.
 
-The block order in the vendor XML is B, G, R (white point is B=1.0,
-G=0.945, R=0.910 in sRGB_standard).  The mainline DPU gc_lut c0/c1/c2
-order is G, B, R, so this header is named by the real colour channel and
-the caller maps it to the right cN array.
+Channel order is **R, G, B**, confirmed by an independent open QDCM
+implementation (WOA-Project qdcm.h: QDCM_FEATURE8 { Red[1024], Green[1024],
+Blue[1024] }).  sRGB_standard therefore has white-point endpoints
+R=1023 (1.0), G=967 (0.945), B=931 (0.910).  The mainline DPU gc_lut
+c0/c1/c2 order is G, B, R, so the caller maps by channel name.
+
+NOTE: this is the raw QDCM "GC" table, not a drop-in mainline GC LUT.
+Applying it alone brightens midtones (50% input -> ~70% output) and was
+measured/worse on the actual device.  See docs/06-negative-results-2026-12-25.md.
 """
 import sys
 import xml.etree.ElementTree as ET
@@ -31,7 +36,7 @@ if data is None or len(data) != 12300:
     sys.exit("no enabled FeatureType=8 12300-byte LUT in mode " + want_mode)
 
 vals = list(__import__("struct").unpack("<3075I", data))
-b, g, r = vals[3:1027], vals[1027:2051], vals[2051:3075]
+r, g, b = vals[3:1027], vals[1027:2051], vals[2051:3075]
 if len(r) != 1024:
     sys.exit("bad block lengths")
 if any(v > 1023 for v in r + g + b):

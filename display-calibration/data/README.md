@@ -3,8 +3,9 @@
 - `qdcm-modes-summary.txt` — mode/feature summary generated from the vendor
   QDCM (`qdcm-summary.py`).
 - `qdcm-white-points.txt` — endpoint of the enabled FeatureType-8 1024-point
-  LUT for each mode (`qdcm-white-point.py`). The block order is interpreted as
-  B, G, R based on the endpoint relationship.
+  LUT for each mode (`qdcm-white-point.py`). The block order is **R, G, B**
+  (confirmed by the public WOA `qdcm.h` QDCM_FEATURE8 layout; an earlier
+  B,G,R assumption in this repo was wrong and has been corrected).
 - `rm69380_srgb_standard_gc_1024.csv` — the sRGB_standard FeatureType-8 LUT,
   1024 rows: input, 10-bit R/G/B, then the equivalent 16-bit value scaled by
   65535/1023 for a 1024-entry DRM gamma table.

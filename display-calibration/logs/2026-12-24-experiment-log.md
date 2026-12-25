@@ -18,7 +18,8 @@ GNOME Shell 50.1. Before the tests: `dpu error=0`, `dpms=On`, GDM active.
 - SHA-256:
   `2f906a999cf374310328ec197b1668f2c8428783957d03664ba163103662238a`.
 - Parsed FeatureType 8: 3-word header + 1024×3 10-bit blocks; sRGB_standard
-  block endpoints 1023/967/931 (interpreted B/G/R).
+  block endpoints 1023/967/931 (later corrected to **R/G/B/**, per WOA qdcm.h;
+  see docs/06-negative-results-2026-12-25.md).
 
 ## Candidate #113 (PCC v4 correction)
 

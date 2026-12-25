@@ -75,22 +75,30 @@ block2 = vals[2051:3075]   # 1024 x 10-bit
 ```
 
 三个 block 都是单调升（`scripts/qdcm-gamma-runs.py`），值在 0..1023。
-块顺序的判定：
 
-- `sRGB_standard` 的末项（白端）分别是 1023、967、931。
-- 面板已知是暖白点，校正要把 R/G 压得比 B 多；因此把
-  **block0→B、block1→G、block2→R** 是最一致的解释。
-- 这个解释也刚好得到 R/G/B = 0.910 / 0.945 / 1.000。
+**通道顺序（2026-12-25 更正）：R, G, B。**
 
-这是基于端点关系的推断，不是 Qualcomm 文档给出的顺序。`sRGB_natural`
-对应端点为 1023/967/935，R 略高。
+最初的笔记根据“暖色屏需要压 R/G”推断成 B,G,R，并把
+`sRGB_standard` 的白端读成 R=931/G=967/B=1023。这是**错的**。
+公开的 [WOA QDCM 实现](https://github.com/WOA-Project/windows_oem_surface_dual_screen_oempanel/blob/main/SDPDriver/qdcm.h)
+定义了：
+
+```
+QDCM_FEATURE8 { Red[1024]; Green[1024]; Blue[1024]; }
+```
+
+所以正确的对应是 block0=R、block1=G、block2=B；`sRGB_standard` 白端为
+**R=1023 (1.0), G=967 (0.945), B=931 (0.910)**。也就是说这条 QDCM 表会把
+蓝通道压得更多，单看白端是偏暖（CCT 更低）的曲线，而不是“压 R/G 变冷”。
+这一更正与其它后续实验一起写在
+[`06-negative-results-2026-12-25.md`](06-negative-results-2026-12-25.md)。
 
 `scripts/qdcm-to-gc-header.py` 按 R/G/B 通道导出 1024 个 u16，供 mainline
 `dpu_hw_gc_lut` 使用；`scripts/qdcm-dump-csv.py` 导出 CSV。
 
 ### 白端数据（归一化到 1023）
 
-| 模式 | B | G | R |
+| 模式 | R | G | B |
 |---|---:|---:|---:|
 | sRGB_standard / P3_standard | 1.000 | 0.945 | 0.910 |
 | sRGB_natural / p3_natural / HDR | 1.000 | 0.945 | 0.914 |
@@ -98,8 +106,7 @@ block2 = vals[2051:3075]   # 1024 x 10-bit
 
 早期笔记里引用过一组“QDCM 白点增益 R=943/1023≈0.922、G=981/1023≈0.959、
 B=1.0”。**本 XML 的 sRGB_standard FeatureType 8 端点并不等于这组数**；
-不要用那组旧数当这个模式的精确 LUT。但方向和量级一致：暖白点需要把
-R/G 压向 B。
+不要用那组旧数当这个模式的精确 LUT；它可能来自别的校准文件/Feature。
 
 ### FeatureType 7（未解决）
 
@@ -110,6 +117,9 @@ R/G 压向 B。
 ## 4. 不能从 QDCM 推出什么
 
 - 没有光度计，无法知道这些表的实际光学结果、误差或是否仍与面板老化匹配。
+- 直接把 FeatureType 8 作为 mainline 的 GC LUT 会**抬高中间调**
+  （输入 50% → 输出约 70%），实测“更灰、更差”。它应与 Android 的
+  IGC/其它 QDCM 阶段配套，不能单独使用。
 - QDCM 是 Android + downstream SDE 的校准数据，未必能直接套到 mainline
   DPU 6.0 的寄存器/管线。
 - FeatureType 8 是 1D LUT，不会修复局部抹布/条纹；它主要能改变 gamma、
