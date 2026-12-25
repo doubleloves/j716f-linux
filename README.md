@@ -74,6 +74,8 @@ j716f-linux/
   [docs/10-contrast-gamma-success-2026-12-25.md](docs/10-contrast-gamma-success-2026-12-25.md)
 - 虚拟键盘修复：强制开关 + 顶栏键盘按钮（GDM 已验证）→
   [docs/11-osk-button-force-on-2026-12-25.md](docs/11-osk-button-force-on-2026-12-25.md)
+- 中文输入法修复：fcitx 环境变量残留 → IBus/libpinyin 真正启用 →
+  [docs/12-chinese-ime-fix-2026-12-25.md](docs/12-chinese-ime-fix-2026-12-25.md)
 - 屏幕校准研究 → [display-calibration/README.md](display-calibration/README.md)
 - 上传到 GitHub → [docs/06-publish.md](docs/06-publish.md)
 

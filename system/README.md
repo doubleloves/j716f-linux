@@ -19,6 +19,7 @@ GNOME 50 / Wayland**，#106 内核。直接整目录覆盖到别的系统或别�
 | `j716f-gdm-idle-inhibit.py` | `/usr/local/bin/j716f-gdm-idle-inhibit.py` | GNOME idle inhibitor |
 | `j716f-osk-auto.sh` | `/usr/local/bin/j716f-osk-auto.sh` | 键盘在位切换 OSK |
 | `j716f-osk-toggle` | `/usr/local/bin/j716f-osk-toggle` | OSK 强制 on / 恢复 auto / 状态 |
+| `j716f-ime-start.sh` | `/usr/local/bin/j716f-ime-start.sh` | 登录后把 IBus 切换到 libpinyin |
 | `j716f-wifi-watchdog` | `/usr/local/bin/j716f-wifi-watchdog` | Wi‑Fi 恢复 watcher |
 | `j716f-power` | `/usr/local/bin/j716f-power` | 性能档位 |
 | `j716f-crashlog.sh` | `/usr/local/bin/j716f-crashlog.sh` | 崩溃日志归档 |
@@ -83,6 +84,8 @@ sudo systemctl enable --now \
 ```bash
 sudo install -m644 system/autostart/j716f-idle-inhibit.desktop /etc/xdg/autostart/
 sudo install -m644 system/autostart/j716f-osk-auto.desktop   /etc/xdg/autostart/
+sudo install -m644 -o j716f -g j716f system/autostart/j716f-ime-start.desktop \
+  /home/j716f/.config/autostart/j716f-ime-start.desktop
 # 可选：用户会话再放一份（脚本有 flock，不会重复生效）
 sudo install -m644 -o j716f -g j716f system/autostart/j716f-osk-auto.desktop \
   /home/j716f/.config/autostart/j716f-osk-auto.desktop
@@ -90,6 +93,13 @@ sudo install -m644 -o j716f -g j716f system/autostart/j716f-osk-auto.desktop \
 
 `user-j716f-osk-auto.desktop` 与系统级那个内容相同；保留它只是说明
 原设备用户会话也有一份。
+
+> **中文输入法环境**：`/etc/environment` 必须是
+> `GTK_IM_MODULE=ibus` / `QT_IM_MODULE=ibus` / `XMODIFIERS=@im=ibus`
+> （原机遗留的是 fcitx，导致 IBus/libpinyin 不生效）。还要安装
+> `ibus-gtk3 ibus-gtk4`。`j716f-ime-start.desktop` autostart 会在登录后
+> 运行 `ibus engine libpinyin`，因为 GNOME 50 登录时没有把已保存的
+> `current=1` 自动应用到 IBus。详见 docs/12。
 
 ### 虚拟键盘顶栏按钮（`system/gnome-extensions/`）
 

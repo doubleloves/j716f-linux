@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=J716F IBus libpinyin autostart
+Comment=Activate the configured Chinese IBus engine after GNOME login
+Exec=/usr/local/bin/j716f-ime-start.sh
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
