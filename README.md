@@ -65,6 +65,8 @@ j716f-linux/
   [docs/07-second-phase-2026-12-25.md](docs/07-second-phase-2026-12-25.md)
 - 自动亮度开关（GTK 面板 + CLI）→
   [docs/08-autobrightness-switch-2026-12-25.md](docs/08-autobrightness-switch-2026-12-25.md)
+- colord 默认 ICC 由 AdobeRGB 改为 sRGB（待验证）→
+  [docs/09-colord-profile-srgb-2026-12-25.md](docs/09-colord-profile-srgb-2026-12-25.md)
 - 屏幕校准研究 → [display-calibration/README.md](display-calibration/README.md)
 - 上传到 GitHub → [docs/06-publish.md](docs/06-publish.md)
 
